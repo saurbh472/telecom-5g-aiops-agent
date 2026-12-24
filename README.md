@@ -6,6 +6,22 @@ Traditional container orchestrators only check whether pods or containers are `R
 
 ---
 
+## UI Snapshots
+
+### 3D 5G Core Topology — Overview (Dark Theme)
+![Overview Dashboard - Dark Theme](docs/screenshots/overview-dark.png)
+
+### 3D 5G Core Topology — Overview (Light Theme)
+![Overview Dashboard - Light Theme](docs/screenshots/overview-light.png)
+
+### Silent UPF Degradation Detection & AI Diagnosis (Operator Approval)
+![Fault Simulation and AI Diagnosis](docs/screenshots/fault-investigation.png)
+
+### Infrastructure & Database Health Monitoring
+![Infrastructure and Database Health](docs/screenshots/infrastructure.png)
+
+---
+
 ## Key Features
 
 - **Silent Degradation Detection:** Continuous 30-second monitoring loop combining `scikit-learn` `IsolationForest` (with a pure-Python z-score fallback), a domain `RiskEngine`, and hard telecom KPI floors across 8 signals (`packet_drop_pct`, `upf_latency_ms`, `amf_latency_ms`, `error_rate`, `parse_error_rate`, `cpu_pct_max`, `critical_alarms`, `crash_detected`).
@@ -118,6 +134,8 @@ telecom-5g-aiops-agent/
 │   ├── queries.yaml           # Read-only, time-bounded DB queries
 │   ├── topology_map.yaml      # 5G Core service dependency & blast-radius graph
 │   └── loader.py              # YAML loader with environment-variable interpolation
+├── docs/
+│   └── screenshots/           # UI snapshots displayed in README.md
 ├── plugins/
 │   ├── base.py                # BasePlugin contract
 │   ├── runtime_driver.py      # Kubernetes / Docker / mock auto-detect driver
