@@ -1,0 +1,329 @@
+# config/queries.yaml
+# Real, scale-safe read-only queries mapped to live NiralOS schemas on 192.168.2.7.
+# All TimescaleDB queries enforce time-column predicates for chunk exclusion on multi-million-row hypertables.
+
+timescaledb:
+  n3_n4_n6_interface_health:
+    description: "UPF N3/N4/N6 packet drops and throughput aggregated in 1-minute buckets (chunk-pruned)"
+    sql: |
+      SELECT
+        time_bucket('1 minute', timestamp) AS bucket,
+        nf_domain,
+        interface_name,
+        service_id,
+        SUM(rx_packets) AS total_rx_packets,
+        SUM(tx_packets) AS total_tx_packets,
+        SUM(drops) AS total_drops,
+        ROUND(
+          (SUM(drops)::numeric / NULLIF(SUM(rx_packets) + SUM(tx_packets), 0)) * 100,
+          4
+        ) AS drop_rate_pct,
+        SUM(rx_bytes) AS total_rx_bytes,
+        SUM(tx_bytes) AS total_tx_bytes
+      FROM n3_n4_n6_stats
+      WHERE timestamp >= NOW() - INTERVAL '15 minutes'
+      GROUP BY bucket, nf_domain, interface_name, service_id
+      ORDER BY bucket DESC
+      LIMIT 20;
+
+  upf_realtime_throughput:
+    description: "Latest raw UPF N3/N4/N6 cumulative byte & packet snapshots for real-time bps/pps delta"
+    sql: |
+      SELECT
+        interface_name,
+        rx_packets,
+        tx_packets,
+        drops,
+        rx_bytes,
+        tx_bytes,
+        EXTRACT(EPOCH FROM timestamp) AS ts_epoch
+      FROM n3_n4_n6_stats
+      WHERE timestamp >= NOW() - INTERVAL '3 minutes'
+        AND interface_name IN ('N3', 'N6', 'N4')
+      ORDER BY timestamp DESC
+      LIMIT 12;
+
+  live_sess_stats_top:
+    description: "Latest live per-UE PDU session traffic counters from sess_stats (all active UEs)"
+    sql: |
+      SELECT * FROM (
+        SELECT DISTINCT ON (imsi)
+          epoch_time,
+          imsi,
+          gnb_id,
+          sessionipv4,
+          dnn,
+          uplink_packet,
+          uplink_bytes,
+          downlink_packet,
+          downlink_bytes,
+          duration,
+          upf_pfcpip,
+          time_stamp
+        FROM sess_stats
+        WHERE epoch_time >= (SELECT MAX(epoch_time) - 600 FROM sess_stats)
+        ORDER BY imsi, epoch_time DESC, (COALESCE(uplink_bytes, 0) + COALESCE(downlink_bytes, 0)) DESC
+      ) t
+      ORDER BY (COALESCE(uplink_bytes, 0) + COALESCE(downlink_bytes, 0)) DESC
+      LIMIT 50;
+
+  upf_drop_series_3h:
+    description: "1-minute bucketed UPF N3/N6 packet drop % over last 3 hours for short-horizon forecasting"
+    sql: |
+      SELECT
+        time_bucket('1 minute', timestamp) AS bucket,
+        ROUND(
+          (SUM(drops)::numeric / NULLIF(SUM(rx_packets) + SUM(tx_packets), 0)) * 100,
+          4
+        ) AS drop_rate_pct
+      FROM n3_n4_n6_stats
+      WHERE timestamp >= NOW() - INTERVAL '3 hours'
+        AND interface_name IN ('N3', 'N6')
+      GROUP BY bucket
+      ORDER BY bucket ASC
+      LIMIT 180;
+
+  active_ue_series_3h:
+    description: "1-minute bucketed active UE sessions over last 3 hours for capacity forecasting"
+    sql: |
+      SELECT
+        time_bucket('1 minute', date_time) AS bucket,
+        ROUND(AVG(COALESCE(active_total_ue_session, 0))::numeric, 2) AS avg_active_ues
+      FROM live_data
+      WHERE date_time >= NOW() - INTERVAL '3 hours'
+      GROUP BY bucket
+      ORDER BY bucket ASC
+      LIMIT 180;
+
+  upf_latency_series_3h:
+    description: "1-minute bucketed UPF latency ms over last 3 hours for latency drift forecasting"
+    sql: |
+      SELECT
+        time_bucket('1 minute', time_stamp) AS bucket,
+        ROUND(AVG(latency_ms)::numeric, 4) AS avg_latency_ms
+      FROM upf_latency
+      WHERE time_stamp >= NOW() - INTERVAL '3 hours'
+      GROUP BY bucket
+      ORDER BY bucket ASC
+      LIMIT 180;
+
+  upf_latency_health:
+    description: "UPF packet processing latency (avg/max/min ms) over recent time window"
+    sql: |
+      SELECT
+        time_bucket('1 minute', time_stamp) AS bucket,
+        service_id,
+        direction,
+        ROUND(AVG(latency_ms)::numeric, 4) AS avg_latency_ms,
+        ROUND(MAX(max_latency)::numeric, 4) AS peak_latency_ms,
+        ROUND(MIN(min_latency)::numeric, 4) AS min_latency_ms
+      FROM upf_latency
+      WHERE time_stamp >= NOW() - INTERVAL '15 minutes'
+      GROUP BY bucket, service_id, direction
+      ORDER BY bucket DESC
+      LIMIT 20;
+
+  amf_latency_health:
+    description: "AMF signaling procedure latency (avg/max ms) over recent time window"
+    sql: |
+      SELECT
+        time_bucket('1 minute', time_stamp) AS bucket,
+        service_id,
+        message_procedure,
+        COUNT(*) AS samples,
+        ROUND(AVG(latency_ms)::numeric, 2) AS avg_latency_ms,
+        MAX(latency_ms) AS max_latency_ms
+      FROM amf_latency
+      WHERE time_stamp >= NOW() - INTERVAL '15 minutes'
+      GROUP BY bucket, service_id, message_procedure
+      ORDER BY bucket DESC
+      LIMIT 20;
+
+  gnb_throughput_health:
+    description: "Per-gNodeB uplink/downlink/total throughput over recent time window"
+    sql: |
+      SELECT
+        time_bucket('1 minute', date_time) AS bucket,
+        gnb_id,
+        service_id,
+        ROUND(AVG(downlink_throughput)::numeric, 2) AS avg_dl_throughput,
+        ROUND(AVG(uplink_throughput)::numeric, 2) AS avg_ul_throughput,
+        ROUND(AVG(total_throughput)::numeric, 2) AS avg_total_throughput
+      FROM gnb_throughput
+      WHERE date_time >= NOW() - INTERVAL '15 minutes'
+      GROUP BY bucket, gnb_id, service_id
+      ORDER BY bucket DESC
+      LIMIT 20;
+
+  session_failures_summary:
+    description: "Aggregated PDU session failures & fail reasons from sess_stats hypertable"
+    sql: |
+      SELECT
+        nf_domain,
+        gnb_id,
+        session_status,
+        session_fail_reason,
+        COUNT(*) AS event_count,
+        MAX(time_stamp) AS last_seen
+      FROM sess_stats
+      WHERE time_stamp >= NOW() - INTERVAL '30 minutes'
+        AND (session_fail_reason IS NOT NULL AND session_fail_reason <> '')
+      GROUP BY nf_domain, gnb_id, session_status, session_fail_reason
+      ORDER BY event_count DESC
+      LIMIT 20;
+
+  ue_failure_summary:
+    description: "Recent UE registration/PDU failure reasons from ue_stats hypertable"
+    sql: |
+      SELECT
+        nf_domain,
+        gnb_id,
+        ue_status,
+        pdu_status,
+        failure_reasons,
+        COUNT(*) AS event_count,
+        MAX(time_stamp) AS last_seen
+      FROM ue_stats
+      WHERE time_stamp >= NOW() - INTERVAL '30 minutes'
+        AND (failure_reasons IS NOT NULL AND failure_reasons <> '')
+      GROUP BY nf_domain, gnb_id, ue_status, pdu_status, failure_reasons
+      ORDER BY event_count DESC
+      LIMIT 20;
+
+  handover_health:
+    description: "Recent gNodeB handover success vs failure counts"
+    sql: |
+      SELECT
+        sourcegnb_id,
+        targetgnb_id,
+        handovertypename,
+        handoverstatus,
+        COUNT(*) AS handover_count
+      FROM handover_stats
+      WHERE time_stamp >= NOW() - INTERVAL '30 minutes'
+      GROUP BY sourcegnb_id, targetgnb_id, handovertypename, handoverstatus
+      ORDER BY handover_count DESC
+      LIMIT 20;
+
+  live_core_snapshot:
+    description: "Latest core-wide live session & gNodeB snapshot from live_data hypertable"
+    sql: |
+      SELECT
+        date_time,
+        nf_name,
+        nf_type,
+        core_status,
+        gnb_count,
+        active_amf_session,
+        active_gnb_session,
+        active_total_ue_session,
+        gnb_reg_ue_count,
+        gnb_idle_ue_count
+      FROM live_data
+      WHERE date_time >= NOW() - INTERVAL '1 hour'
+      ORDER BY date_time DESC
+      LIMIT 10;
+
+mongodb:
+  subscriber_summary:
+    description: "Estimated subscriber count and sample registration statuses in niralos.subscribers"
+    collection: "subscribers"
+    operation: "estimated_count"
+
+  slice_configurations:
+    description: "Configured 5G network slices and active UE capacity"
+    collection: "SliceConfigration"
+    operation: "find"
+    filter: {}
+    projection:
+      _id: 0
+      sliceId: 1
+      sliceType: 1
+      sst: 1
+      sd: 1
+      maxUeCount: 1
+      totalActiveUeCount: 1
+      remainingActiveUeCount: 1
+    limit: 20
+
+  active_sites:
+    description: "Active NiralOS sites from niralos.sites"
+    collection: "sites"
+    operation: "find"
+    filter: {}
+    projection:
+      _id: 0
+      siteId: 1
+      siteName: 1
+      status: 1
+    limit: 20
+
+  nf_trace_status:
+    description: "Network function trace buffers from niralos.trace"
+    collection: "trace"
+    operation: "find"
+    filter: {}
+    projection:
+      _id: 0
+      component: 1
+    limit: 20
+
+mysql_backend:
+  nf_status_overview:
+    description: "Live status and IP mapping of all 5G Core Network Functions (AMF/SMF/UPF/etc.)"
+    sql: |
+      SELECT id, nf_name, nf_type, nf_status, nf_ip, container_ip, device
+      FROM nf_status
+      ORDER BY id ASC
+      LIMIT 50;
+
+  recent_alarms:
+    description: "Latest 20 active/historical NiralOS alarms from backend_db.alarm_model"
+    sql: |
+      SELECT id, alarm_id, alarm_level, date_time, nf_name, nf_type, reason, destination_ip, destination_description
+      FROM alarm_model
+      ORDER BY id DESC
+      LIMIT 20;
+
+  gnb_status_overview:
+    description: "Registered gNodeBs and live session stats from backend_db.gnb_model & gnb_stats_model"
+    sql: |
+      SELECT gnb_id, gnb_name, nf_name, nf_type, status, site_id, service_id
+      FROM gnb_model
+      ORDER BY gnb_sl_no ASC
+      LIMIT 50;
+
+  pfcp_health:
+    description: "SMF-to-UPF PFCP association and session establishment/modification failure counters"
+    sql: |
+      SELECT nf_name, nf_type, smf_to_upf_total_cp_assoc_req,
+             ue_sucess_est_req, ue_fail_est_rsp, ue_fail_mod_rsp, ue_fail_del_rsp
+      FROM pfcp_info
+      ORDER BY id DESC
+      LIMIT 20;
+
+  ue_pdu_failures:
+    description: "UE registration & PDU session failure counts from backend_db"
+    sql: |
+      SELECT nf_name, nf_type, no_of_registered, no_of_deregistered, no_of_failure,
+             no_ofpdu_est_req, no_ofpdu_est_success, no_ofpdu_est_failure
+      FROM ue_reg_dereg_failure_count
+      ORDER BY id DESC
+      LIMIT 20;
+
+mysql_analytics:
+  recent_log_anomalies:
+    description: "Latest ML anomaly predictions stored in network_ai.predictions"
+    sql: |
+      SELECT timestamp, component, anomaly_score, risk_level
+      FROM predictions
+      ORDER BY id DESC
+      LIMIT 15;
+
+  recent_crash_signatures:
+    description: "Latest raw crash/binary failure traces stored in network_ai.raw_failures"
+    sql: |
+      SELECT timestamp, component, raw_line
+      FROM raw_failures
+      ORDER BY id DESC
+      LIMIT 15;

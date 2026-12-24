@@ -1,0 +1,156 @@
+# config/topology_map.yaml
+# Maps 5G RAN (gNodeB) nodes to NiralOS 5G Core services, interfaces, and log sources
+
+network_topology:
+  gnbs:
+    gnb-001:
+      site: "Edge-Zone-A"
+      connected_amf: "niralos-amf-01"
+      connected_smf: "niralos-smf-01"
+      connected_upf: "niralos-upf-01"
+      n3_interface: "eth1-gtpu"
+
+    gnb-002:
+      site: "Edge-Zone-B"
+      connected_amf: "niralos-amf-01"
+      connected_smf: "niralos-smf-01"
+      connected_upf: "niralos-upf-01"
+      n3_interface: "eth1-gtpu"
+
+  core_services:
+    niralos-upf-01:
+      role: "User Plane Function (GTP-U / PFCP Data Plane)"
+      container_match: ["upf", "niral-upf", "niralos-upf"]
+      interfaces: ["N3 (GTP-U)", "N4 (PFCP)", "N6 (Data Network)"]
+      log_file: "app/upf.log"
+      upstream: ["gnb-001", "gnb-002", "niralos-smf-01"]
+      downstream: ["data-network"]
+      safe_remediations:
+        - "restart_service"
+        - "sdn_reroute"
+
+    niralos-smf-01:
+      role: "Session Management Function (N4 / PDU Sessions)"
+      container_match: ["smf", "niralos-smf"]
+      interfaces: ["N4 (PFCP)", "N11"]
+      upstream: ["niralos-amf-01"]
+      downstream: ["niralos-upf-01"]
+      safe_remediations:
+        - "restart_service"
+
+    niralos-amf-01:
+      role: "Access and Mobility Management Function (NGAP / NAS)"
+      container_match: ["amf", "niralos-amf"]
+      interfaces: ["N1", "N2 (NGAP)", "N11"]
+      upstream: ["gnb-001", "gnb-002"]
+      downstream: ["niralos-smf-01", "niralos-ausf-01"]
+      safe_remediations:
+        - "restart_service"
+
+    niralos-sdn-01:
+      role: "SDN Controller (Traffic Steering & Rerouting)"
+      container_match: ["sdn", "niralos-sdn"]
+      interfaces: ["OpenFlow", "REST"]
+      upstream: ["niralos-upf-01"]
+      downstream: ["data-network"]
+      safe_remediations:
+        - "sdn_reroute"
+
+    niralos-nrf-01:
+      role: "Network Repository Function (NF Registration & Discovery — TS 29.510)"
+      container_match: ["nrf", "niralos-nrf"]
+      interfaces: ["Nnrf (SBI HTTP/2)"]
+      upstream: ["niralos-amf-01", "niralos-smf-01", "niralos-upf-01", "niralos-nssf-01"]
+      downstream: ["niralos-udm-01", "niralos-ausf-01", "niralos-pcf-01"]
+      safe_remediations:
+        - "restart_service"
+
+    niralos-nssf-01:
+      role: "Network Slice Selection Function (S-NSSAI Slice Routing)"
+      container_match: ["nssf", "niralos-nssf"]
+      interfaces: ["Nnssf (SBI)"]
+      upstream: ["niralos-amf-01"]
+      downstream: ["niralos-nrf-01"]
+      safe_remediations:
+        - "restart_service"
+
+    niralos-udm-01:
+      role: "Unified Data Management (Subscriber Auth & Context)"
+      container_match: ["udm", "niralos-udm"]
+      interfaces: ["Nudm (SBI)"]
+      upstream: ["niralos-amf-01", "niralos-smf-01", "niralos-ausf-01"]
+      downstream: ["niralos-udr-01", "db-mongo"]
+      safe_remediations:
+        - "restart_service"
+
+    niralos-udr-01:
+      role: "Unified Data Repository (Subscriber & Policy Store)"
+      container_match: ["udr", "niralos-udr"]
+      interfaces: ["Nudr (SBI)"]
+      upstream: ["niralos-udm-01", "niralos-pcf-01"]
+      downstream: ["db-mongo"]
+      safe_remediations:
+        - "restart_service"
+
+    niralos-ausf-01:
+      role: "Authentication Server Function (5G-AKA / EAP)"
+      container_match: ["ausf", "niralos-ausf"]
+      interfaces: ["Nausf (SBI)"]
+      upstream: ["niralos-amf-01"]
+      downstream: ["niralos-udm-01"]
+      safe_remediations:
+        - "restart_service"
+
+    niralos-pcf-01:
+      role: "Policy Control Function (QoS & Charging Rules)"
+      container_match: ["pcf", "niralos-pcf"]
+      interfaces: ["Npcf (SBI)"]
+      upstream: ["niralos-amf-01", "niralos-smf-01"]
+      downstream: ["niralos-udr-01"]
+      safe_remediations:
+        - "restart_service"
+
+    niralos-nwdaf-01:
+      role: "Network Data Analytics Function (3GPP Telemetry Analytics)"
+      container_match: ["nwdaf", "niralos-nwdaf"]
+      interfaces: ["Nnwdaf (SBI)"]
+      upstream: ["niralos-amf-01", "niralos-smf-01", "niralos-upf-01"]
+      downstream: ["db-timescale"]
+      safe_remediations:
+        - "restart_service"
+
+    db-timescale:
+      role: "TimescaleDB Telemetry Hypertables (192.168.2.7:5432)"
+      container_match: ["timescale", "niralos-timescaledb"]
+      interfaces: ["PostgreSQL/5432"]
+      upstream: ["niralos-upf-01", "niralos-amf-01", "niralos-smf-01"]
+      downstream: []
+      safe_remediations:
+        - "inspect_only"
+
+    db-mongo:
+      role: "MongoDB Subscriber & Slice State Store (192.168.2.7:27017)"
+      container_match: ["mongo", "niralos-mongo"]
+      interfaces: ["Mongo/27017"]
+      upstream: ["niralos-udr-01", "niralos-udm-01", "niralos-amf-01"]
+      downstream: []
+      safe_remediations:
+        - "inspect_only"
+
+    db-mysql:
+      role: "MySQL NiralOS Backend + AI Analytics Store (192.168.2.7:3306)"
+      container_match: ["mysql", "niralos-mysql"]
+      interfaces: ["MySQL/3306"]
+      upstream: ["niralos-amf-01", "niralos-smf-01", "niralos-nrf-01"]
+      downstream: []
+      safe_remediations:
+        - "inspect_only"
+
+    full-infra:
+      role: "Full 5G Core Infrastructure (19 Containers, 4 Databases, RAN/gNodeBs, Control & Data Plane)"
+      container_match: ["niralos"]
+      interfaces: ["N1/N2/N3/N4/N6/SBI/DB/Docker"]
+      upstream: ["gnb-001", "gnb-002"]
+      downstream: ["niralos-amf-01", "niralos-smf-01", "niralos-upf-01", "niralos-nrf-01", "db-timescale", "db-mongo", "db-mysql"]
+      safe_remediations:
+        - "inspect_only"

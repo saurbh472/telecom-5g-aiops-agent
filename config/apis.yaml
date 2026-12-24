@@ -1,0 +1,149 @@
+# config/apis.yaml
+# Real NiralOS 5G Core REST API endpoints on 192.168.2.7
+# Ports: SMF=9090, AMF=9091, UPF=9094 (override any base URL via env vars)
+
+defaults:
+  timeout_seconds: 2.5
+  headers:
+    Accept: "application/json"
+
+endpoints:
+  # =========================================================================
+  # SMF APIs (192.168.2.7:9090)
+  # =========================================================================
+  smf_throughput:
+    group: "smf"
+    description: "SMF real-time throughput data"
+    url: "${SMF_API_BASE:http://192.168.2.7:9090}/api/v2/smf/get_throughput_data_json"
+    method: "GET"
+
+  smf_pfcp_status:
+    group: "smf"
+    description: "SMF-to-UPF PFCP N4 association status"
+    url: "${SMF_API_BASE:http://192.168.2.7:9090}/api/v2/smf/get_pfcp_status_json"
+    method: "GET"
+
+  smf_pfcp_session_stats:
+    group: "smf"
+    description: "PFCP session establishment/modification/deletion request & response stats"
+    url: "${SMF_API_BASE:http://192.168.2.7:9090}/api/v2/smf/get_pfcp_sess_req_resp_stats_json"
+    method: "GET"
+
+  smf_alarms:
+    group: "smf"
+    description: "SMF live alarm buffer"
+    url: "${SMF_API_BASE:http://192.168.2.7:9090}/api/v2/nf/get_alarm_buffer_json"
+    method: "GET"
+
+  smf_slices:
+    group: "smf"
+    description: "SMF configured network slices"
+    url: "${SMF_API_BASE:http://192.168.2.7:9090}/api/v2/smf/get_smf_slice_list_buffer_json"
+    method: "GET"
+
+  smf_stat_archives:
+    group: "smf"
+    description: "SMF archived statistics file list"
+    url: "${SMF_API_BASE:http://192.168.2.7:9090}/api/v2/nf/get_stat_archive_filelist_json"
+    method: "GET"
+
+  # =========================================================================
+  # AMF APIs (192.168.2.7:9091)
+  # =========================================================================
+  amf_gnb_ue_list:
+    group: "amf"
+    description: "List of connected gNodeBs and attached UEs"
+    url: "${AMF_API_BASE:http://192.168.2.7:9091}/api/v2/amf/get_gnb_ue_list_json"
+    method: "GET"
+
+  amf_gnb_ue_total_count:
+    group: "amf"
+    description: "Total count of active gNodeBs and UEs"
+    url: "${AMF_API_BASE:http://192.168.2.7:9091}/api/v2/amf/get_gnb_ue_total_count_json"
+    method: "GET"
+
+  amf_alarms:
+    group: "amf"
+    description: "AMF live alarm buffer"
+    url: "${AMF_API_BASE:http://192.168.2.7:9091}/api/v2/nf/get_alarm_buffer_json"
+    method: "GET"
+
+  amf_ue_stat_info:
+    group: "amf"
+    description: "AMF UE registration and session statistics"
+    url: "${AMF_API_BASE:http://192.168.2.7:9091}/api/v2/amf/get_ue_stat_info_json"
+    method: "GET"
+
+  amf_gnb_stat_info:
+    group: "amf"
+    description: "AMF gNodeB NGAP connection and session statistics"
+    url: "${AMF_API_BASE:http://192.168.2.7:9091}/api/v2/amf/get_gnb_stat_info_json"
+    method: "GET"
+
+  amf_slices:
+    group: "amf"
+    description: "AMF slice list buffer"
+    url: "${AMF_API_BASE:http://192.168.2.7:9091}/api/v2/amf/get_amf_slice_list_buffer_json"
+    method: "GET"
+
+  amf_tacs:
+    group: "amf"
+    description: "AMF Tracking Area Code (TAC) list"
+    url: "${AMF_API_BASE:http://192.168.2.7:9091}/api/v2/amf/get_amf_tac_list_buffer_json"
+    method: "GET"
+
+  amf_latency:
+    group: "amf"
+    description: "AMF signaling latency telemetry"
+    url: "${AMF_API_BASE:http://192.168.2.7:9091}/api/v2/amf/get_amf_latency"
+    method: "GET"
+
+  amf_log_file:
+    group: "amf"
+    description: "AMF raw log file endpoint"
+    url: "${AMF_API_BASE:http://192.168.2.7:9091}/api/v2/nf/get_log_file"
+    method: "GET"
+    response_type: "text"
+
+  amf_ue_statfile_buffer:
+    group: "amf"
+    description: "Fetch specific UE stat file buffer by filename"
+    url: "${AMF_API_BASE:http://192.168.2.7:9091}/api/v2/nf/get_ue_statfile_buffer_json/{filename}"
+    method: "GET"
+    requires_params: ["filename"]
+
+  # =========================================================================
+  # UPF APIs (192.168.2.7:9094 — optional / may be offline until enabled)
+  # =========================================================================
+  upf_if_combine_stat:
+    group: "upf"
+    description: "UPF combined N3/N4/N6 interface packet and byte stats"
+    url: "${UPF_API_BASE:http://192.168.2.7:9094}/api/v2/upf/get_if_combine_stat_json"
+    method: "GET"
+
+  upf_if_combine_error:
+    group: "upf"
+    description: "UPF combined interface error and drop counters"
+    url: "${UPF_API_BASE:http://192.168.2.7:9094}/api/v2/upf/get_if_combine_error_json"
+    method: "GET"
+
+  upf_avg_latency:
+    group: "upf"
+    description: "UPF average data-plane packet processing latency"
+    url: "${UPF_API_BASE:http://192.168.2.7:9094}/api/v2/upf/get_upf_avg_latency"
+    method: "GET"
+
+  # =========================================================================
+  # NRF & NSSF APIs (override base URLs when exposed outside VM)
+  # =========================================================================
+  nrf_nf_info:
+    group: "nrf"
+    description: "NRF registered Network Function inventory"
+    url: "${NRF_API_BASE:http://127.101.202.10:9090}/api/v2/nf/get_nf_info_json"
+    method: "GET"
+
+  nssf_slices:
+    group: "nssf"
+    description: "NSSF network slice selection list"
+    url: "${NSSF_API_BASE:http://127.101.202.14:9090}/api/v2/nssf/get_nssf_slice_list_buffer_json"
+    method: "GET"

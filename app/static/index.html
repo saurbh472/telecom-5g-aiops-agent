@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NIRAL 5G AI TELECOM | 5G Core Predictive Analytics Platform</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Custom Styling -->
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <!-- Ambient Background FX -->
+    <div class="cyber-bg-grid"></div>
+    <div class="glow-orb orb-purple"></div>
+    <div class="glow-orb orb-cyan"></div>
+
+    <div class="app-container">
+        <!-- HEADER (NIRAL 5G AI TELECOM BRANDING & SYSTEM PILLES) -->
+        <header class="top-header glass-card">
+            <div class="brand">
+                <div class="brand-logo">
+                    <i class="fa-solid fa-tower-cell"></i>
+                    <span class="logo-radar"></span>
+                </div>
+                <div class="brand-title">
+                    <h1>NIRAL <span>5G AI TELECOM</span></h1>
+                    <p>5G Core Predictive Analytics & Root-Cause Engine</p>
+                </div>
+            </div>
+
+            <!-- NETWORK NODES PIPELINE BADGES -->
+            <div class="node-status-bar">
+                <div class="node-pill pill-active" title="UPF Core Data Plane">
+                    <span class="node-dot"></span>
+                    <span class="node-name">UPF-NODE-01</span>
+                    <span class="node-state">ACTIVE</span>
+                </div>
+                <div class="node-pill pill-active" title="GTP-U Telemetry Path">
+                    <span class="node-dot"></span>
+                    <span class="node-name">GTP-U PATH</span>
+                    <span class="node-state">ONLINE</span>
+                </div>
+                <div class="node-pill pill-active" title="ML IsolationForest Analytics">
+                    <span class="node-dot"></span>
+                    <span class="node-name">AI ML MODEL</span>
+                    <span class="node-state">READY</span>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <div class="status-indicator-badge" id="system-status-badge">
+                    <span class="pulse-dot"></span>
+                    <span id="system-status-text">SYSTEM NORMAL</span>
+                </div>
+                <div class="clock-display" id="live-clock">--:--:--</div>
+                
+                <!-- STREAM CONTROL TOOLBAR -->
+                <div class="control-btn-group">
+                    <button class="btn-icon" id="btn-toggle-stream" onclick="toggleAutoRefresh()" title="Pause / Resume Live Telemetry Stream">
+                        <i class="fa-solid fa-pause" id="stream-toggle-icon"></i>
+                    </button>
+                    <button class="btn-primary" id="btn-run-pipeline" onclick="triggerPipelineRun()">
+                        <i class="fa-solid fa-play"></i> Run Streaming Pipeline
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- PREDICTIVE DIAGNOSIS & ROOT-CAUSE AI TOPOLOGY CARD -->
+        <section class="diagnosis-section">
+            <div class="diagnosis-card glass-card" id="diagnosis-card">
+                <div class="diagnosis-header">
+                    <div class="diag-title-wrapper">
+                        <div class="brain-pulse-icon">
+                            <i class="fa-solid fa-brain-circuit diag-icon"></i>
+                        </div>
+                        <div>
+                            <span class="diag-label"><i class="fa-solid fa-microchip"></i> AI PREDICTIVE DIAGNOSIS & ROOT CAUSE LOCATION</span>
+                            <h2 id="diag-title">Analyzing Telemetry Stream...</h2>
+                        </div>
+                    </div>
+                    <div class="diag-badges">
+                        <span class="badge-tag tag-crimson" id="diag-location-badge">Location: Inspecting...</span>
+                        <span class="badge-tag tag-purple" id="diag-confidence-badge">AI Confidence: 99.4%</span>
+                    </div>
+                </div>
+
+                <!-- TOPOLOGY FLOW DIAGRAM -->
+                <div class="topology-strip">
+                    <div class="topo-node">
+                        <i class="fa-solid fa-tower-broadcast"></i>
+                        <span>gNodeB RAN</span>
+                    </div>
+                    <div class="topo-line active-line"></div>
+                    <div class="topo-node topo-critical" id="topo-upf-node">
+                        <i class="fa-solid fa-server"></i>
+                        <span>5G UPF C-Module</span>
+                    </div>
+                    <div class="topo-line"></div>
+                    <div class="topo-node">
+                        <i class="fa-solid fa-network-wired"></i>
+                        <span>SMF / N4 Session</span>
+                    </div>
+                    <div class="topo-line"></div>
+                    <div class="topo-node">
+                        <i class="fa-solid fa-globe"></i>
+                        <span>Data Network</span>
+                    </div>
+                </div>
+
+                <div class="diagnosis-body">
+                    <div class="diag-block">
+                        <h4><i class="fa-solid fa-bug"></i> Detected Issue & Root Cause Analysis</h4>
+                        <p id="diag-description">Scanning log streams for failure signatures and memory corruption...</p>
+                    </div>
+
+                    <div class="diag-block action-block">
+                        <h4><i class="fa-solid fa-wrench"></i> Recommended Remediation Action</h4>
+                        <p id="diag-remediation">Checking system parameters...</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- KPI METRICS GRID -->
+        <section class="kpi-grid">
+            <!-- Card 1: System Status & Risk -->
+            <div class="kpi-card glass-card">
+                <div class="kpi-icon icon-purple">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <div class="kpi-info">
+                    <span class="kpi-label">Health Risk Level</span>
+                    <h2 class="kpi-value" id="kpi-risk-level">NORMAL</h2>
+                    <span class="kpi-subtext" id="kpi-crash-status"><i class="fa-solid fa-circle-check"></i> Zero crashes detected</span>
+                </div>
+            </div>
+
+            <!-- Card 2: ML Anomaly Score -->
+            <div class="kpi-card glass-card">
+                <div class="kpi-icon icon-cyan">
+                    <i class="fa-solid fa-brain"></i>
+                </div>
+                <div class="kpi-info">
+                    <span class="kpi-label">ML Anomaly Score</span>
+                    <h2 class="kpi-value" id="kpi-anomaly-score">0.0000</h2>
+                    <div class="meter-bar-bg">
+                        <div class="meter-bar-fill" id="anomaly-meter-fill" style="width: 5%;"></div>
+                    </div>
+                    <span class="kpi-subtext"><i class="fa-solid fa-chart-line"></i> IsolationForest Classifier</span>
+                </div>
+            </div>
+
+            <!-- Card 3: Processing Velocity -->
+            <div class="kpi-card glass-card">
+                <div class="kpi-icon icon-emerald">
+                    <i class="fa-solid fa-gauge-high"></i>
+                </div>
+                <div class="kpi-info">
+                    <span class="kpi-label">Throughput Velocity</span>
+                    <h2 class="kpi-value"><span id="kpi-log-rate">0.0</span> <small>logs/s</small></h2>
+                    <span class="kpi-subtext" id="kpi-avg-interval"><i class="fa-solid fa-bolt"></i> -- ms avg interval</span>
+                </div>
+            </div>
+
+            <!-- Card 4: Error Rate -->
+            <div class="kpi-card glass-card">
+                <div class="kpi-icon icon-crimson">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div class="kpi-info">
+                    <span class="kpi-label">Log Error Rate</span>
+                    <h2 class="kpi-value"><span id="kpi-error-rate">0.0</span><small>%</small></h2>
+                    <span class="kpi-subtext" id="kpi-error-count"><i class="fa-solid fa-bug"></i> 0 error logs in batch</span>
+                </div>
+            </div>
+
+            <!-- Card 5: Ingestion Checkpoint -->
+            <div class="kpi-card glass-card">
+                <div class="kpi-icon icon-blue">
+                    <i class="fa-solid fa-hard-drive"></i>
+                </div>
+                <div class="kpi-info">
+                    <span class="kpi-label">Ingestion Checkpoint</span>
+                    <h2 class="kpi-value"><span id="kpi-progress-pct">0</span><small>%</small></h2>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" id="progress-fill" style="width: 0%;"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ANALYTICAL CHARTS SECTION -->
+        <section class="charts-section">
+            <div class="chart-card glass-card chart-wide">
+                <div class="card-header">
+                    <h3><i class="fa-solid fa-wave-square"></i> Telemetry Velocity & Anomaly Score Timeline</h3>
+                    <div class="chart-header-actions">
+                        <span class="badge-tag tag-cyan"><i class="fa-solid fa-circle-play"></i> Real-Time Feed</span>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="velocityChart"></canvas>
+                </div>
+            </div>
+
+            <div class="chart-card glass-card chart-narrow">
+                <div class="card-header">
+                    <h3><i class="fa-solid fa-chart-pie"></i> Log Severity Distribution</h3>
+                    <span class="badge-tag tag-purple">3GPP Protocol Breakdown</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="severityChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- MAIN DATA FEED & FAILURES TAB -->
+        <section class="data-section">
+            <!-- TAB CONTROL HEADER -->
+            <div class="table-card glass-card">
+                <div class="table-header-toolbar">
+                    <div class="toolbar-title">
+                        <h3><i class="fa-solid fa-list-check"></i> Universal Log Inspector <small>(Click row to inspect payload)</small></h3>
+                        <div class="format-chips">
+                            <span class="chip chip-upf"><i class="fa-solid fa-network-wired"></i> 5G UPF/3GPP</span>
+                            <span class="chip chip-json"><i class="fa-solid fa-code"></i> JSON</span>
+                            <span class="chip chip-syslog"><i class="fa-solid fa-terminal"></i> Syslog</span>
+                            <span class="chip chip-kv"><i class="fa-solid fa-key"></i> Key-Value</span>
+                            <span class="chip chip-generic">Generic</span>
+                        </div>
+                    </div>
+
+                    <div class="toolbar-controls">
+                        <!-- SEARCH BOX -->
+                        <div class="search-box">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="log-search-input" placeholder="Search message, component, system..." oninput="filterLogTable()">
+                        </div>
+
+                        <!-- SEVERITY LEVEL FILTER -->
+                        <div class="filter-group">
+                            <button class="filter-btn active" data-filter="ALL" onclick="setLogFilter('ALL', this)">ALL</button>
+                            <button class="filter-btn btn-filter-error" data-filter="ERROR" onclick="setLogFilter('ERROR', this)">ERROR</button>
+                            <button class="filter-btn btn-filter-warn" data-filter="WARN" onclick="setLogFilter('WARN', this)">WARN</button>
+                            <button class="filter-btn btn-filter-info" data-filter="INFO" onclick="setLogFilter('INFO', this)">INFO</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TABLE CONTAINER -->
+                <div class="table-container">
+                    <table class="data-table" id="log-feed-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Format</th>
+                                <th>System</th>
+                                <th>Component</th>
+                                <th>Level</th>
+                                <th>Message / Details</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="log-table-body">
+                            <tr>
+                                <td colspan="7" class="loading-state">
+                                    <i class="fa-solid fa-spinner fa-spin"></i> Ingesting & streaming log telemetry...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <div class="table-footer">
+                    <span id="log-counter-text">Showing 0 logs</span>
+                    <button class="btn-subtle" onclick="exportLogsJSON()"><i class="fa-solid fa-download"></i> Export JSON</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- RAW FAILURE INSPECTOR -->
+        <section class="failures-section glass-card">
+            <div class="card-header">
+                <h3><i class="fa-solid fa-skull-crossbones"></i> Raw Failure & Crash Signature Traces</h3>
+                <span class="badge-tag tag-crimson" id="failure-count-badge">0 Failures Stored</span>
+            </div>
+            <div class="failure-list" id="failure-list-container">
+                <div class="empty-state">
+                    <i class="fa-solid fa-circle-check"></i> No unparsed failures or binary corruptions logged.
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- LOG DETAIL INSPECTION MODAL -->
+    <div class="modal-overlay" id="log-modal-overlay" onclick="closeLogModal(event)">
+        <div class="modal-card glass-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-magnifying-glass-chart"></i> Log Record Payloads Inspector</h3>
+                <button class="modal-close-btn" onclick="closeLogModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body" id="modal-content">
+                <!-- Dynamically populated -->
+            </div>
+            <div class="modal-footer">
+                <button class="btn-primary" onclick="copyModalContent()"><i class="fa-solid fa-copy"></i> Copy Raw JSON</button>
+                <button class="btn-subtle" onclick="closeLogModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Bundle -->
+    <script src="/static/app.js"></script>
+</body>
+</html>
+

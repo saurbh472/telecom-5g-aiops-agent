@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NIRAL 5G AI TELECOM | 3D AIOps Mission Control</title>
+    <link rel="icon" href="/static/mark.svg">
+    <link rel="stylesheet" href="/static/vendor/icons/css/all.min.css">
+    <link rel="preload" as="font" href="/static/vendor/inter/files/inter-latin-wght-normal.woff2" type="font/woff2" crossorigin>
+    <script>
+      try {
+        const preference = localStorage.getItem('niral-appearance') || 'light'
+        document.documentElement.dataset.theme = preference === 'system'
+          ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : preference
+      } catch {}
+    </script>
+    <link rel="stylesheet" href="/static/style.css?v=studio27" />
+</head>
+<body>
+    <header class="hud-header">
+      <div class="brand"><img class="brand-logo logo-light" src="/static/niral-logo-light.png" alt="NIRAL Networks"><img class="brand-logo logo-dark" src="/static/niral-logo-dark.png" alt="NIRAL Networks"><small>5G AIOps</small></div>
+      <nav class="tab-bar" aria-label="Workspace"><button class="tab-btn active" data-tab="live" title="Overview" onclick="switchLeftTab('live', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#LayoutDashboard"/></svg>Overview</button>
+<button class="tab-btn " data-tab="alerts" title="Incidents" onclick="switchLeftTab('alerts', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Bell"/></svg>Incidents<span class="tab-badge" id="notif-badge">–</span></button>
+<button class="tab-btn " data-tab="infra" title="Infrastructure" onclick="switchLeftTab('infra', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Layers"/></svg>Infrastructure</button>
+<button class="tab-btn " data-tab="trends" title="Analytics" onclick="switchLeftTab('trends', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ChartSpline"/></svg>Analytics</button>
+<button class="tab-btn " data-tab="predict" title="Predictions &amp; Insights" onclick="switchLeftTab('predict', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Sparkles"/></svg>Predictions</button>
+<button class="tab-btn " data-tab="bench" title="Benchmarks" onclick="switchLeftTab('bench', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Trophy"/></svg>Benchmarks</button></nav>
+      <div class="tools">
+        <div class="pill" id="ws-pill"><span class="dot"></span> <span id="ws-status-text">Connecting</span></div>
+            <div class="pill pill-mode" id="runtime-pill"><i class="fa-solid fa-cubes"></i> <span id="runtime-mode-text">MODE: --</span></div>
+            
+        <div id="themes" role="group" aria-label="Appearance"><button title="Light theme" aria-label="Light theme" data-theme-choice="light"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Sun"/></svg></button><button title="Dark theme" aria-label="Dark theme" data-theme-choice="dark"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Moon"/></svg></button><button title="System theme" aria-label="System theme" data-theme-choice="system"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Monitor"/></svg></button></div>
+        <button id="btn-dev-tools" class="btn-dev" onclick="openDevAPITools()" title="Developer Core API Control (Ctrl+Shift+D)" aria-label="Developer Core API Control"><i class="fa-solid fa-code"></i><span>Dev</span></button>
+        <button id="present" aria-label="Presentation mode" title="Presentation mode" class="primary"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Presentation"/></svg><span>Present</span></button>
+      </div>
+    </header>
+    <main>
+      <div class="headline">
+        <h1>Network overview</h1><div class="pill pill-risk" id="risk-pill"><i class="fa-solid fa-shield-halved"></i> <span id="risk-level-text">Awaiting data</span></div>
+
+            
+        <span id="sync-state" role="status">Connecting…</span>
+        <div class="actions">
+          <button class="btn btn-auto-on" id="btn-auto-update" onclick="toggleAutoUpdate()" title="Toggle automatic refresh every two seconds"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#RefreshCw"/></svg><span id="auto-update-text">Auto: ON</span></button>
+          <button class="btn" id="btn-live-sync" onclick="refreshStatus(true)" title="Return to live telemetry and refresh"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Radio"/></svg>Live Sync</button>
+          <div class="menu-wrap">
+            <button id="simulate" aria-expanded="false" aria-controls="simulation-menu"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#FlaskConical"/></svg>Simulation <svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ChevronDown"/></svg></button>
+            <div class="popover" id="simulation-menu" hidden>
+              <button id="guide"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Clapperboard"/></svg>Guided demo</button><small>Isolated visual walkthrough</small>
+              <hr><b>Server fault scenarios</b><small>Uses the existing investigation API</small>
+              <button class="btn btn-danger" onclick="injectDemoFault('upf_packet_drop')" title="Simulate 20% GTP-U packet loss while pods stay Green">
+                    <i class="fa-solid fa-bolt"></i> Silent UPF Drop
+                </button>
+                <button class="btn btn-warn" onclick="injectDemoFault('pfcp_drop')" title="Simulate SMF-UPF PFCP N4 association drop">
+                    <i class="fa-solid fa-link-slash"></i> PFCP Drop
+                </button>
+                <button class="btn btn-purple" onclick="injectDemoFault('upf_crash')" title="Simulate UPF C-module crash & binary corruption">
+                    <i class="fa-solid fa-skull-crossbones"></i> UPF Crash
+                </button>
+                
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="sim-strip" hidden>Server simulation · Scenario results are separate from incoming network measurements. Select Live Sync to leave.</div>
+      <section class="metrics" aria-label="Network measurements"><button class="metric" title="Connected devices and base stations · View analytics"><span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Users"/></svg>Active UEs / gNBs</span><strong id="kpi-ues">—</strong><span class="trend" aria-hidden="true"></span></button>
+<button class="metric" title="Functions in the latest infrastructure snapshot · View analytics"><span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Boxes"/></svg>Network functions</span><strong id="pods-state-tag">—</strong><span class="trend" aria-hidden="true"></span></button>
+<button class="metric" title="Peak drop across N3, N4 and N6 · View analytics"><span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Activity"/></svg>UPF packet loss</span><strong id="kpi-drop">—</strong><span class="trend" aria-hidden="true"></span></button>
+<button class="metric" title="Average registration latency · View analytics"><span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Timer"/></svg>AMF latency</span><strong id="kpi-amf-lat">—</strong><span class="trend" aria-hidden="true"></span></button>
+<button class="metric" title="N4 control plane association · View analytics"><span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Cable"/></svg>PFCP link</span><strong id="kpi-pfcp">—</strong><span class="trend" aria-hidden="true"></span></button>
+<button class="metric" title="Live UPF/SMF user-plane throughput (UL + DL) · View analytics"><span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Gauge"/></svg>Live throughput</span><strong id="kpi-throughput">—</strong><span class="trend" aria-hidden="true"></span></button></section>
+      <div class="workspace">
+        <section class="map" aria-label="Network visualization">
+          <div class="map-heading"><h2><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Network"/></svg>Network topology</h2><span class="chip">3D</span>
+            <div class="map-tools">
+              <div class="menu-wrap">
+                <button id="find" title="Find a component" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Search"/></svg><span>Find node</span></button>
+                <div id="node-menu" class="popover" hidden><input type="search" placeholder="Search components" aria-label="Search components"><div id="node-results"></div></div>
+              </div>
+              <button class="iconbtn" id="expand-map" title="Expand topology" aria-label="Expand topology"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Expand"/></svg></button><button class="iconbtn" id="open-ai" title="Show NIRAL AI" aria-label="Show NIRAL AI"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Sparkles"/></svg></button>
+            </div>
+          </div>
+          <div id="scene-container"><div id="labels"></div></div>
+          <div class="map-zoom"><button class="iconbtn" id="plus" title="Zoom in" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Plus"/></svg></button><button class="iconbtn" id="minus" title="Zoom out" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Minus"/></svg></button></div>
+          <div class="key"><span>Core</span><span>Data</span><span>AI</span><span>Fault</span><small>Live verified (2s)</small></div>
+          <footer class="hud-footer glass">
+        <div id="selected-node-hint">
+            <svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#MousePointer2"/></svg> Drag to rotate · Scroll to zoom · Select a node
+        </div>
+        <div class="footer-actions">
+            <button class="btn-mini" onclick="resetCameraView()"><i class="fa-solid fa-crosshairs"></i> Reset view</button>
+            <button class="btn-mini" onclick="toggleAutoOrbit()"><i class="fa-solid fa-arrows-spin"></i> <span id="orbit-btn-text">Pause Orbit</span></button>
+        </div>
+    </footer>
+          <button id="activity"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#AudioLines"/></svg><b>Activity</b><span id="last-event">Awaiting telemetry</span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ChevronUp"/></svg></button>
+          <aside class="panel-left" hidden>
+            <div class="sheet-title"><h2 id="sheet-name">Live activity</h2><button class="iconbtn" id="dismiss-sheet" title="Close panel" aria-label="Close panel"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#X"/></svg></button></div>
+            <!-- TAB 1: LIVE FEED (FRONT VIEW) -->
+        <div class="tab-pane active" id="tab-live">
+            <div class="panel-section">
+                <div class="section-title">
+                    <span><i class="fa-solid fa-satellite-dish"></i> Live activity</span>
+                    <span class="mini-tag" id="infra-sync-tag">Waiting</span>
+                </div>
+                <div class="infra-activity-list" id="infra-activity-list">
+                    <div class="feed-empty">Waiting for the first update…</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: PERSISTENT NOTIFICATIONS & INCIDENT HISTORY (WITH SOURCE LINEAGE) -->
+        <div class="tab-pane" id="tab-alerts">
+            <div class="panel-section">
+                <div class="section-title">
+                    <span><i class="fa-solid fa-bell"></i> Incident history</span>
+                    <div style="display:flex;gap:6px;margin-left:auto;">
+                        <button class="btn-mini" onclick="refreshNotifications()" title="Refresh stored notifications">
+                            <i class="fa-solid fa-rotate"></i> Refresh
+                        </button>
+                        <button class="btn-mini" onclick="clearNotifications()" title="Clear stored notifications">
+                            <i class="fa-solid fa-trash-can"></i> Clear
+                        </button>
+                    </div>
+                </div>
+                <div class="notif-hint">Click any incident to inspect exact DB, API, Docker Log & RAG sources.</div>
+                <div class="notif-list" id="notif-list">
+                    <div class="feed-empty">No stored notifications yet.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: INFRASTRUCTURE, DATABASES, 5G CORE NFs & PLUGINS -->
+        <div class="tab-pane" id="tab-infra">
+            <div class="panel-section">
+                <div class="section-title">
+                    <span><i class="fa-solid fa-database"></i> Database health</span>
+                </div>
+                <div class="db-list" id="db-list"></div>
+            </div>
+
+            <div class="panel-section" style="margin-top:8px;">
+                <div class="section-title">
+                    <span><i class="fa-solid fa-server"></i> Network functions</span>
+                </div>
+                <div class="node-list" id="node-list"></div>
+            </div>
+
+            <div class="panel-section" style="margin-top:8px;">
+                <div class="section-title">
+                    <span><i class="fa-solid fa-plug"></i> Connected plug-ins</span>
+                </div>
+                <div class="plugin-chips" id="plugin-chips"></div>
+            </div>
+        </div>
+
+        <!-- TAB 4: INDUSTRY AI/ML BENCHMARKING SUITE -->
+        <div class="tab-pane" id="tab-bench">
+            <div class="panel-section">
+                <div class="section-title">
+                    <span><i class="fa-solid fa-award"></i> Model benchmarks</span>
+                    <button class="btn-mini" id="btn-run-bench" onclick="runLiveBenchmark()">
+                        <i class="fa-solid fa-play"></i> Run Live
+                    </button>
+                </div>
+                <div id="benchmark-panel">
+                    <div class="feed-empty">Loading scikit-learn & RAGAS-style benchmark metrics...</div>
+                </div>
+            </div>
+        </div>
+    
+            <div class="tab-pane" id="tab-predict">
+                <div class="an-toolbar">
+                    <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;">
+                        <span class="mini-tag" id="pred-acc-badge">Validating…</span>
+                        <small id="pred-meta-line" style="color:var(--soft);">Live walk-forward backtest on recent TimescaleDB buckets</small>
+                    </div>
+                    <div class="an-controls">
+                        <select id="pred-horizon" aria-label="Forecast horizon" onchange="loadPredictions(true)">
+                            <option value="15">Next 15 min</option>
+                            <option value="30">Next 30 min</option>
+                            <option value="60">Next 60 min</option>
+                        </select>
+                        <button class="btn-mini" id="btn-refresh-pred" onclick="loadPredictions(true)" title="Re-run forecast & walk-forward backtest">
+                            <i class="fa-solid fa-rotate"></i> Re-run Backtest
+                        </button>
+                    </div>
+                </div>
+                <div id="predictions-panel">
+                    <div class="feed-empty">Running short-horizon forecasts &amp; live walk-forward backtests…</div>
+                </div>
+            </div>
+            <div class="tab-pane" id="tab-trends">
+                <div class="an-toolbar">
+                    <div class="an-pills" id="an-subtabs" role="tablist" aria-label="Analytics categories">
+                        <button class="an-pill active" data-an="all">All Telemetry</button>
+                        <button class="an-pill" data-an="ran">RAN &amp; Core APIs</button>
+                        <button class="an-pill" data-an="dataplane">Data Plane &amp; DBs</button>
+                        <button class="an-pill" data-an="ai">AI, Logs &amp; Fleet</button>
+                        <button class="an-pill" data-an="plots">Live Trends</button>
+                    </div>
+                    <div class="an-controls">
+                        <select id="range" aria-label="History range"><option value="0">All samples</option></select>
+                        <button class="btn-mini" id="btn-refresh-analytics" title="Refresh full cross-DB & API analytics">
+                            <i class="fa-solid fa-rotate"></i> Refresh
+                        </button>
+                    </div>
+                </div>
+                <div id="analytics-rich"><div class="feed-empty">Loading cross-database, AMF/SMF API, Docker fleet &amp; AI analytics…</div></div>
+                <div id="plots-section">
+                    <div class="section-title" style="margin-top:.85rem;"><span><i class="fa-solid fa-chart-line"></i> Live Session Time-Series</span></div>
+                    <div id="plots"></div>
+                </div>
+            </div>
+          </aside>
+          <aside id="inspector" hidden></aside>
+          <!-- STAGE-VISIBLE LIVE EVENT BANNER (TOP CENTER) -->
+    <div class="live-banner glass" id="live-banner" style="display:none;">
+        <span class="banner-dot"></span>
+        <span role="status" id="live-banner-text">Awaiting live data…</span>
+    </div>
+
+    
+        </section>
+        <!-- RIGHT HUD PANEL: CHATGPT-STYLE NIRAL AI COPILOT -->
+    <aside class="hud-panel panel-right glass" id="panel-right">
+        <div class="ai-head">
+            <span class="ai-icon" id="ai-secret-trigger" title="NIRAL AI" ondblclick="openLLMSwitcher()"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Sparkles"/></svg></span>
+            <h2>NIRAL AI</h2>
+            <span class="mini-tag" aria-live="polite" id="llm-mode-tag">Standby</span>
+            <button class="iconbtn" id="btn-new-chat" onclick="clearAIChat()" title="New chat" aria-label="New chat"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Plus"/></svg></button>
+            <button class="iconbtn" id="ai-history" title="Session history" aria-label="Session history"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#History"/></svg></button>
+            <button class="iconbtn" id="btn-expand-ai" onclick="toggleWideAIPanel()" title="Expand AI panel" aria-label="Expand AI panel"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Maximize2"/></svg></button>
+            <button class="iconbtn" id="close-ai" title="Collapse AI panel" aria-label="Collapse AI panel"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#PanelRightClose"/></svg></button>
+        </div>
+        <div class="ai-scroll" id="ai-scroll">
+            <!-- COMPACT LIVE 4-STEP PROGRESS BAR (SHOWN ONLY WHILE THINKING) -->
+            <div class="chat-stepper-bar" id="chat-stepper-bar">
+                <div class="stepper">
+                    <div class="step" id="step-triage"><span class="step-num">1</span><span>Triage</span></div>
+                    <div class="step" id="step-investigate"><span class="step-num">2</span><span>Investigate</span></div>
+                    <div class="step" id="step-rag_lookup"><span class="step-num">3</span><span>Retrieve</span></div>
+                    <div class="step" id="step-diagnose"><span class="step-num">4</span><span>Diagnose</span></div>
+                </div>
+            </div>
+
+            <!-- WELCOME SCREEN (SHOWN UNTIL FIRST MESSAGE) -->
+            <div id="ai-intro">
+                <div class="ai-art" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Sparkles"/></svg></div>
+                <h3>Hi! Ask me about your 5G Core</h3>
+                <p>Get instant plain-English answers backed by live Docker, database, API, and 3GPP runbook telemetry.</p>
+                <div class="questions">
+                    <button type="button" onclick="askQuickQuestion('Check 5G core health')"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Activity"/></svg>Check 5G core health<svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ArrowUpRight"/></svg></button>
+                    <button type="button" onclick="askQuickQuestion('Why did SMF restart?')"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#RefreshCw"/></svg>Why did SMF restart?<svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ArrowUpRight"/></svg></button>
+                    <button type="button" onclick="askQuickQuestion('Explain current packet loss')"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Radio"/></svg>Explain current packet loss<svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ArrowUpRight"/></svg></button>
+                    <button type="button" onclick="askQuickQuestion('Review recent incidents')"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Bell"/></svg>Review recent incidents<svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ArrowUpRight"/></svg></button>
+                </div>
+            </div>
+
+            <!-- CHATGPT-STYLE CONVERSATION THREAD -->
+            <div class="chat-thread" id="chat-thread" aria-live="polite"></div>
+
+            <!-- HIDDEN LEGACY HOOKS (PRESERVED FOR STUDIO.JS CONFIRMATION & HISTORY) -->
+            <div class="legacy-ai-hooks" hidden>
+                <details id="log-details"><summary>Workflow events</summary><div class="step-feed" id="step-feed"></div></details>
+                <div id="ai-loader"><strong id="ai-loader-title"></strong><small id="ai-loader-sub"></small></div>
+                <div class="panel-section diagnosis-box" id="diagnosis-box">
+                    <div class="section-title"><span>Diagnosis</span><span id="diag-conf-tag">--</span></div>
+                    <p id="diag-root-cause"></p><p id="diag-rag-ref"></p><p id="diag-fix"></p>
+                    <div id="diag-evidence-wrap"><ul id="diag-evidence-list"></ul></div>
+                    <div class="approve-bar" id="approve-bar" style="display:none;">
+                        <button class="btn btn-approve" id="btn-approve-fix" onclick="approveCurrentAction()">Approve &amp; Execute Fix</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- OPERATOR AI QUERY BAR -->
+        <div class="panel-section query-section">
+            <form class="query-form" onsubmit="submitOperatorQuery(event)">
+                <input aria-label="Network question" type="text" id="operator-query-input" autocomplete="off" placeholder="Ask NIRAL AI anything about your 5G Core…" />
+                <button type="submit" id="btn-send-query" aria-label="Send question" title="Send question" class="primary"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ArrowUp"/></svg></button>
+            </form>
+        </div>
+    </aside>
+
+    
+      </div>
+    </main>
+    <dialog id="review"><h2>Review action</h2><p id="review-text"></p><div class="modal-foot"><button id="cancel-approval">Cancel</button><button id="confirm-approval" class="primary">Confirm and execute</button></div></dialog>
+    <dialog id="history"><div class="sheet-title"><h2>Session history</h2><button class="iconbtn" onclick="this.closest('dialog').close()" aria-label="Close history"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#X"/></svg></button></div><div id="history-entries"></div></dialog>
+    <dialog id="dev-api-modal" class="dev-modal">
+      <div class="sheet-title">
+        <div style="display:flex;align-items:center;gap:.55rem;">
+          <i class="fa-solid fa-code" style="color:var(--brand);"></i>
+          <h2>Developer · 5G Core NF API Control</h2>
+          <span class="mini-tag" id="dev-api-summary-tag">Loading…</span>
+        </div>
+        <button class="iconbtn" onclick="closeDevAPITools()" aria-label="Close developer tools"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#X"/></svg></button>
+      </div>
+      <div class="dev-toolbar">
+        <label class="dev-master-switch">
+          <input type="checkbox" id="dev-global-toggle" checked onchange="toggleDevGlobal(this.checked)" />
+          <span><strong>Master Core API Polling</strong> <small id="dev-global-hint">Enabled — backend calls live 5G Core NFs</small></span>
+        </label>
+        <div class="dev-group-bar" id="dev-group-bar"></div>
+        <div style="display:flex;gap:.4rem;margin-left:auto;">
+          <button type="button" class="btn-mini" onclick="refreshDevAPITools()"><i class="fa-solid fa-rotate"></i> Refresh</button>
+          <button type="button" class="btn-mini" onclick="clearDevAPILogs()"><i class="fa-solid fa-trash-can"></i> Clear Log</button>
+        </div>
+      </div>
+      <div class="dev-tabs">
+        <button type="button" class="an-pill active" data-dev-tab="endpoints" onclick="switchDevTab('endpoints', this)">Core NF Endpoints</button>
+        <button type="button" class="an-pill" data-dev-tab="logs" onclick="switchDevTab('logs', this)">Live Call Stream</button>
+        <select id="dev-group-filter" onchange="renderDevAPIState()" aria-label="Filter NF group" style="margin-left:auto;">
+          <option value="all">All NFs</option>
+          <option value="amf">AMF</option>
+          <option value="smf">SMF</option>
+          <option value="upf">UPF</option>
+          <option value="nrf">NRF</option>
+          <option value="nssf">NSSF</option>
+        </select>
+      </div>
+      <div id="dev-tab-endpoints" class="dev-scroll"></div>
+      <div id="dev-tab-logs" class="dev-scroll" hidden></div>
+      <div id="dev-test-output" class="dev-test-box" hidden></div>
+    </dialog>
+    <dialog id="llm-switcher">
+      <div class="sheet-title">
+        <h2>AI Model &amp; Failover Control</h2>
+        <button class="iconbtn" onclick="this.closest('dialog').close()" aria-label="Close model control"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#X"/></svg></button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:.75rem;">
+        <label style="display:flex;flex-direction:column;gap:.3rem;">
+          <span>Active Routing Mode</span>
+          <select id="llm-active-select">
+            <option value="auto">Auto Failover (Nemotron 3.5 → Gemini 3 Flash → Hermes VM3 → Rule)</option>
+            <option value="hermes">Hermes Agent (VM3 · 192.168.2.3:8642)</option>
+            <option value="nvidia">NVIDIA Nemotron 3.5 Super 120B (Direct)</option>
+            <option value="gemini">Google Gemini 3 Flash (Fast ~2s)</option>
+            <option value="rule">Rule-Based Engine (Offline Instant)</option>
+          </select>
+        </label>
+        <div id="llm-provider-summary" style="font-size:.82rem;color:var(--mid);"></div>
+        <details>
+          <summary>Update Existing Provider Key / Model</summary>
+          <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem;">
+            <select id="llm-edit-provider"></select>
+            <input type="text" id="llm-edit-model" placeholder="Model ID (leave blank to keep current)" />
+            <input type="password" id="llm-edit-key" placeholder="New API Key (leave blank to keep current)" />
+          </div>
+        </details>
+        <details>
+          <summary>+ Add New Model / Provider (Live Runtime)</summary>
+          <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem;">
+            <input type="text" id="llm-new-id" placeholder="Provider ID (e.g. groq, openai, ollama, openrouter)" />
+            <select id="llm-new-type">
+              <option value="openai_compatible">OpenAI-Compatible (/v1/chat/completions)</option>
+              <option value="gemini_native">Google Gemini Native (generateContent)</option>
+            </select>
+            <input type="text" id="llm-new-url" placeholder="Base URL (e.g. https://api.groq.com/openai/v1)" />
+            <input type="text" id="llm-new-model" placeholder="Model ID (e.g. llama-3.3-70b-versatile)" />
+            <input type="password" id="llm-new-key" placeholder="API Key (or 'ollama' for local)" />
+            <button type="button" onclick="addNewLLMProvider()">Add &amp; Activate Model</button>
+          </div>
+        </details>
+      </div>
+      <div class="modal-foot" style="margin-top:1rem;">
+        <button onclick="document.getElementById('llm-switcher').close()">Cancel</button>
+        <button class="primary" onclick="saveLLMConfig()">Apply Live</button>
+      </div>
+    </dialog>
+    <div id="show" aria-label="Projection controls" hidden>
+      <div class="show-head"><strong><img class="brand-logo logo-light" src="/static/niral-logo-light.png" alt="NIRAL Networks"><img class="brand-logo logo-dark" src="/static/niral-logo-dark.png" alt="NIRAL Networks"><span id="show-mode"></span></strong><button id="exit-show"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Minimize2"/></svg>Exit <kbd>Esc</kbd></button></div>
+      <div id="show-copy"></div>
+      <div class="show-foot"><button id="orbit-show">Orbit</button><button id="back-step">Back</button><button id="next-step" class="primary">Next</button></div>
+    </div>
+    <!-- NOTIFICATION SOURCE LINEAGE & EVIDENCE MODAL -->
+    <div class="modal-backdrop" role="dialog" aria-label="Incident evidence" id="notif-modal" style="display:none;" onclick="closeNotifModal(event)">
+        <div class="modal-box glass" onclick="event.stopPropagation()">
+            <div class="modal-head">
+                <div>
+                    <span class="mini-tag" id="modal-sev-tag">CRITICAL</span>
+                    <h3 id="modal-title">Incident Details & Data Source Lineage</h3>
+                </div>
+                <button class="btn-mini" onclick="closeNotifModal()"><i class="fa-solid fa-xmark"></i> Close</button>
+            </div>
+            <div class="modal-body" id="modal-body"></div>
+            <div class="modal-foot">
+                <button class="btn btn-purple" id="modal-investigate-btn"><i class="fa-solid fa-brain"></i> Investigate with NIRAL AI</button>
+                <button class="btn-mini" onclick="closeNotifModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- THREE.JS IMPORT MAP -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "/static/vendor/three/build/three.module.min.js",
+            "three/addons/": "/static/vendor/three/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module" src="/static/app.js?v=studio25"></script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+# config/config.yaml
+# Master configuration for NIRAL 5G AI TELECOM AIOps Platform
+# Supports ${ENV_VAR:default} substitution via config/loader.py
+
+app:
+  name: "NIRAL 5G AI TELECOM"
+  environment: "${APP_ENV:development}"
+  api_host: "${API_HOST:0.0.0.0}"
+  api_port: 8000
+
+runtime:
+  # auto | docker | k8s | mock
+  mode: "${RUNTIME_MODE:auto}"
+  docker_host: "${DOCKER_HOST:tcp://192.168.2.7:2375}"
+  namespace: "${K8S_NAMESPACE:default}"
+  # Only services matching these prefixes/keywords are treated as 5G Core workloads
+  service_filter:
+    - "niral"
+    - "upf"
+    - "amf"
+    - "smf"
+    - "nrf"
+    - "ausf"
+    - "udm"
+    - "gnb"
+    - "open5gs"
+  # Fallback to mock services if neither K8s nor Docker is reachable locally
+  allow_mock_fallback: true
+
+logs:
+  # Reuses existing NiralOS UPF log file & UniversalLogParser pipeline
+  default_log_path: "${LOG_PATH:app/upf.log}"
+  time_window_seconds: 60
+  max_filtered_lines: 50
+  severity_filter:
+    - "ERROR"
+    - "WARN"
+    - "FATAL"
+    - "CRITICAL"
+
+databases:
+  # Existing analytics MySQL database (reused from app/config.py)
+  mysql_analytics:
+    enabled: true
+    host: "${DB_HOST:192.168.2.7}"
+    port: 3306
+    user: "${DB_USER:root}"
+    password: "${DB_PASSWORD:}"
+    database: "${DB_NAME:network_ai}"
+
+  # NiralOS Spring Boot backend MySQL database (read-only)
+  mysql_backend:
+    enabled: true
+    host: "${MYSQL_BACKEND_HOST:192.168.2.7}"
+    port: 3306
+    user: "${MYSQL_BACKEND_USER:root}"
+    password: "${MYSQL_BACKEND_PASSWORD:}"
+    database: "${MYSQL_BACKEND_DB:backend_db}"
+
+  # NiralOS time-series telemetry database (read-only, millions of rows -> always time-bounded)
+  timescaledb:
+    enabled: true
+    host: "${TIMESCALE_HOST:192.168.2.7}"
+    port: 5432
+    user: "${TIMESCALE_USER:timescale_user}"
+    password: "${TIMESCALE_PASSWORD:timescale_password}"
+    database: "${TIMESCALE_DB:timescale_db}"
+    connect_timeout: 5
+    statement_timeout_ms: 5000
+
+  # NiralOS subscriber / session state database (read-only)
+  mongodb:
+    enabled: true
+    uri: "${MONGO_URI:mongodb://192.168.2.7:27017/niralos}"
+    database: "${MONGO_DB:niralos}"
+    server_selection_timeout_ms: 5000
+
+watcher:
+  interval_seconds: 30
+  min_training_samples: 10
+  contamination: 0.05
+  auto_trigger_brain: true
+
+rag:
+  docs_dir: "rag/docs"
+  persist_dir: "rag/chroma_db"
+  collection_name: "niralos_5g_runbooks"
+  top_k: 4
+
+llm:
+  # active_provider: auto | hermes | nvidia | gemini | rule
+  # In "auto" mode, tries in order: hermes -> nvidia -> gemini -> deterministic_fallback
+  active_provider: "${LLM_ACTIVE_PROVIDER:auto}"
+  provider: "${LLM_PROVIDER:openai_compatible}"
+  base_url: "${LLM_BASE_URL:http://192.168.2.3:8642/v1}"
+  api_key: "${LLM_API_KEY:}"
+  model: "${LLM_MODEL:hermes-agent}"
+  hermes_health_url: "http://192.168.2.3:8642/health"
+  temperature: 0.1
+  timeout_seconds: 35
+
+  # Multi-provider failover & runtime-switchable LLM registry
+  providers:
+    nvidia:
+      label: "NVIDIA Nemotron 3.5 Super 120B (Fast Direct)"
+      type: "openai_compatible"
+      base_url: "${NVIDIA_BASE_URL:https://integrate.api.nvidia.com/v1}"
+      api_key: "${NVIDIA_API_KEY:}"
+      model: "${NVIDIA_MODEL:nvidia/nemotron-3.5-super-vl-120b-a12b}"
+      timeout_seconds: 25
+    gemini:
+      label: "Google Gemini 3 Flash (AI Studio)"
+      type: "gemini_native"
+      base_url: "https://generativelanguage.googleapis.com/v1beta"
+      api_key: "${GEMINI_API_KEY:}"
+      model: "${GEMINI_MODEL:gemini-3-flash-preview}"
+      timeout_seconds: 18
+    hermes:
+      label: "Hermes Agent (VM3 · 192.168.2.3)"
+      type: "openai_compatible"
+      base_url: "${LLM_BASE_URL:http://192.168.2.3:8642/v1}"
+      api_key: "${LLM_API_KEY:}"
+      model: "${LLM_MODEL:hermes-agent}"
+      timeout_seconds: 40
+    # --- ADD MORE MODELS EASILY HERE (or live via Ctrl+Shift+M in UI) ---
+    # custom_model:
+    #   label: "Groq / OpenAI / Ollama / OpenRouter"
+    #   type: "openai_compatible"   # or "gemini_native"
+    #   base_url: "https://api.groq.com/openai/v1"
+    #   api_key: "${GROQ_API_KEY:}"
+    #   model: "llama-3.3-70b-versatile"
+    #   timeout_seconds: 20
