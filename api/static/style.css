@@ -564,8 +564,8 @@ dialog.dev-modal[open]{display:flex}
 .pred-legend span{display:inline-flex;align-items:center;gap:.3rem}
 .pred-legend i{width:.55rem;height:.22rem;border-radius:2px;display:inline-block}
 
-/* Theme-Aware Official NIRAL Networks Brand Logo */
-.brand img.brand-logo,.show-head img.brand-logo{height:2.45rem;width:auto!important;max-width:none;display:block;object-fit:contain;flex-shrink:0}
+/* Theme-Aware Custom Telecom 5G AIOps Brand Logo */
+.brand img.brand-logo,.show-head img.brand-logo{height:2.25rem;width:auto!important;max-width:none;display:block;object-fit:contain;flex-shrink:0}
 .brand-logo.logo-dark{display:none!important}
 html[data-theme="dark"] .brand-logo.logo-light{display:none!important}
 html[data-theme="dark"] .brand-logo.logo-dark{display:block!important}
