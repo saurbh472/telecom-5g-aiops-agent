@@ -9,16 +9,16 @@ Traditional container orchestrators only check whether pods or containers are `R
 ## UI Snapshots
 
 ### 3D 5G Core Topology — Overview (Dark Theme)
-![Overview Dashboard - Dark Theme](docs/screenshots/overview-dark.png)
+![Overview Dashboard - Dark Theme](docs/screenshots/telecom-overview-dark.png)
 
 ### 3D 5G Core Topology — Overview (Light Theme)
-![Overview Dashboard - Light Theme](docs/screenshots/overview-light.png)
+![Overview Dashboard - Light Theme](docs/screenshots/telecom-overview-light.png)
 
 ### Silent UPF Degradation Detection & AI Diagnosis (Operator Approval)
-![Fault Simulation and AI Diagnosis](docs/screenshots/fault-investigation.png)
+![Fault Simulation and AI Diagnosis](docs/screenshots/telecom-fault-investigation.png)
 
 ### Infrastructure & Database Health Monitoring
-![Infrastructure and Database Health](docs/screenshots/infrastructure.png)
+![Infrastructure and Database Health](docs/screenshots/telecom-infrastructure.png)
 
 ---
 
