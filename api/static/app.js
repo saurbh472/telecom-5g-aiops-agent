@@ -720,15 +720,6 @@ window.loadPredictions = async function (forceRun = false) {
     }
 };
 
-window.clearNotifications = async function () {
-    try {
-        await fetch('/api/notifications/clear', { method: 'POST' });
-        await window.refreshNotifications();
-    } catch (e) {
-        console.error('Clear notifications failed', e);
-    }
-};
-
 window.refreshNotifications = async function () {
     try {
         const res = await fetch('/api/notifications?limit=40');
@@ -787,12 +778,13 @@ window.openNotifModal = async function (idx) {
                 <span class="ai-orb"><span></span></span>
                 <div class="ai-loader-text">
                     <strong>Collecting live multi-source evidence for ${escapeHtml(n.component)}…</strong>
-                    <small>${window.__DEV_MODE__ ? 'Streaming real Docker logs, searching 3GPP RAG runbooks &amp; querying live APIs/DBs' : 'Correlating live 5G Core telemetry, KPIs &amp; service health'}</small>
+                    <small>${window.__DEV_MODE__ ? 'Streaming real Docker logs, searching 3GPP RAG runbooks &amp; querying live APIs/DBs' : 'Analyzing live container status, service logs &amp; 5G runbooks'}</small>
                 </div>
             </div>
             <div class="ai-progress-track"><div class="ai-progress-bar"></div></div>
-            <div class="loader-chips">
-                <span>Docker 192.168.2.7:2375</span><span>ChromaDB / BM25 RAG</span><span>MySQL network_ai</span><span>Core REST APIs</span>
+            <div class="loader-chips">${window.__DEV_MODE__
+                ? '<span>Docker 192.168.2.7:2375</span><span>ChromaDB / BM25 RAG</span><span>MySQL network_ai</span><span>Core REST APIs</span>'
+                : '<span>Docker runtime</span><span>Service logs</span><span>5G runbooks</span>'}
             </div>
             <div class="skel-stack"><div class="skel-line w-85"></div><div class="skel-line w-65"></div><div class="skel-line w-75"></div></div>
         </div>`;
@@ -814,10 +806,12 @@ window.openNotifModal = async function (idx) {
     }
 
     try {
-        const res = await fetch(`/api/notifications/${encodeURIComponent(n.id)}/evidence`);
+        const recommendationQuery = window.__DEV_MODE__ ? '' : '?recommendation=true';
+        const res = await fetch(`/api/notifications/${encodeURIComponent(n.id)}/evidence${recommendationQuery}`);
         const ev = await res.json();
         if (ev.status !== 'ok') {
-            modalBody.innerHTML = `<div class="feed-empty">Could not load live evidence: ${escapeHtml(ev.error || 'Unknown error')}</div>`;
+            const requestLabel = window.__DEV_MODE__ ? 'Could not load live evidence' : 'Could not generate recommendation';
+            modalBody.innerHTML = `<div class="feed-empty">${requestLabel}: ${escapeHtml(ev.error || 'Unknown error')}</div>`;
             return;
         }
 
@@ -826,6 +820,10 @@ window.openNotifModal = async function (idx) {
             const dropTxt = snap.packet_drop_pct != null ? `${Number(snap.packet_drop_pct).toFixed(2)}%` : 'Normal';
             const latTxt = snap.amf_latency_ms != null ? `${Number(snap.amf_latency_ms).toFixed(1)} ms` : 'Normal';
             const riskTxt = snap.risk_score != null ? `${Math.round(Number(snap.risk_score))}/100` : '--';
+            const recommendation = String(ev.recommendation || '').trim().replace(/\s+/g, ' ');
+            const recommendationSource = String(ev.recommendation_source || '').includes('fallback')
+                ? 'Rule-based fallback'
+                : 'NIRAL AI';
             modalBody.innerHTML = `
                 <div class="source-group" style="margin-top:0;">
                     <h5><i class="fa-solid fa-circle-info"></i> Issue Summary</h5>
@@ -839,8 +837,8 @@ window.openNotifModal = async function (idx) {
                     <div class="an-kpi"><span>Impact Score</span><strong>${escapeHtml(riskTxt)}</strong></div>
                 </div>
                 <div class="source-group">
-                    <h5><i class="fa-solid fa-shield-halved"></i> Recommended Next Step</h5>
-                    <p style="line-height:1.5;color:var(--mid);">Service telemetry is actively monitored. If this alert persists or impacts subscriber sessions, escalate to your NiralOS operations engineer for targeted remediation.</p>
+                    <h5><i class="fa-solid fa-shield-halved"></i> Recommended Next Step <span style="font-size:.68rem;color:var(--muted);font-weight:500;">· ${escapeHtml(recommendationSource)}</span></h5>
+                    <p style="line-height:1.5;color:var(--mid);" title="${escapeHtml(recommendation)}">${escapeHtml(recommendation)}</p>
                 </div>
             `;
             return;
@@ -899,7 +897,8 @@ window.openNotifModal = async function (idx) {
             </div>
         `;
     } catch (e) {
-        modalBody.innerHTML = `<div class="feed-empty">Failed to fetch live evidence: ${escapeHtml(e)}</div>`;
+        const requestLabel = window.__DEV_MODE__ ? 'Failed to fetch live evidence' : 'Recommendation request failed';
+        modalBody.innerHTML = `<div class="feed-empty">${requestLabel}: ${escapeHtml(e)}</div>`;
     }
 };
 
@@ -1235,10 +1234,12 @@ function handleWSMessage(msg) {
 }
 
 async function fetchPlugins() {
+    const pluginChips = document.getElementById('plugin-chips');
+    if (!pluginChips) return;
     try {
         const res = await fetch('/api/plugins');
         const data = await res.json();
-        document.getElementById('plugin-chips').innerHTML = (data.plugins || []).map((p) => {
+        pluginChips.innerHTML = (data.plugins || []).map((p) => {
             const isStub = p.name.includes('netsec');
             return `<span class="plugin-chip ${isStub ? 'stub' : ''}" title="${escapeHtml(p.description)}">${escapeHtml(p.name)}${isStub ? ' [IDS Slot]' : ''}</span>`;
         }).join('');
@@ -1248,8 +1249,6 @@ async function fetchPlugins() {
 }
 
 window.refreshStatus = async function (resetDemo = false) {
-    const syncBtn = document.getElementById('btn-live-sync');
-    if (resetDemo && syncBtn) { syncBtn.disabled = true; syncBtn.classList.add('is-spinning'); }
     if (resetDemo) {
         demoFaultActive = false;
         ui.simulation();
@@ -1269,8 +1268,6 @@ window.refreshStatus = async function (resetDemo = false) {
         await fetchLiveInfra();
     } catch (e) {
         console.error('Status fetch failed', e);
-    } finally {
-        if (syncBtn) { syncBtn.disabled = false; syncBtn.classList.remove('is-spinning'); }
     }
 };
 
@@ -1283,7 +1280,8 @@ async function fetchLiveInfra() {
         const data = await res.json();
         const s = data.summary || {};
 
-        document.getElementById('infra-sync-tag').textContent = `LIVE ${new Date().toLocaleTimeString()}`;
+        const infraSyncTag = document.getElementById('infra-sync-tag');
+        if (infraSyncTag) infraSyncTag.textContent = `LIVE ${new Date().toLocaleTimeString()}`;
 
         // 1. Live activity stream
         const actList = document.getElementById('infra-activity-list');
@@ -1572,6 +1570,7 @@ async function fetchLiveInfra() {
 
 function renderNodeList(services) {
     const list = document.getElementById('node-list');
+    if (!list) return;
     if (!services.length) {
         list.innerHTML = '<div class="feed-empty">No 5G Core services detected.</div>';
         return;
@@ -2294,6 +2293,7 @@ function clearFeed() {
 function appendFeedItem(head, text, kind = '') {
     ui.event(head, text, kind);
     const feed = document.getElementById('step-feed');
+    if (!feed) return;
     const empty = feed.querySelector('.feed-empty');
     if (empty) empty.remove();
 
@@ -2634,11 +2634,11 @@ document.addEventListener('DOMContentLoaded', () => {
     window.refreshStatus(false);
     fetchLiveInfra();
     window.refreshNotifications();
-    // Fast 2-second live UI loop (NF REST APIs are protected by 12s backend cache + per-NF lock)
+    // Refresh overview telemetry frequently; NF API calls are sequential and cached server-side.
     setInterval(() => {
         if (autoUpdateEnabled) {
             fetchLiveInfra();
             window.refreshNotifications();
         }
-    }, 2000);
+    }, 3000);
 });

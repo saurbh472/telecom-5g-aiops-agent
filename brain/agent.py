@@ -535,7 +535,7 @@ class TelecomAIOpsBrain:
             "Respond ONLY with a single valid JSON object with keys: "
             "chat_answer (concise plain-English answer in 2-4 sentences or short bullets), "
             "root_cause (string), confidence (0.0-1.0), severity (NORMAL|WARNING|CRITICAL), "
-            "suspected_component (string), rag_reference (string), suggested_fix (string), "
+            "suspected_component (string), rag_reference (string), suggested_fix (one concise, actionable sentence, ideally under 25 words), "
             "recommended_action ({action: 'no_action'|'inspect_only'|'sdn_reroute'|'restart_service', target: string, requires_approval: true}), "
             "evidence_summary (list of concise strings), follow_ups (list of 2-3 short next questions)."
         )

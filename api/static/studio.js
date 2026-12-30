@@ -289,7 +289,7 @@ export function setupUI({topology,nodes,links,state}){
         sheet.scrollTop=0
     }
     $('dismiss-sheet').onclick=overview
-    $('activity').onclick=()=>{
+    if($('activity'))$('activity').onclick=()=>{
         overview();sheet.hidden=false;$('sheet-name').textContent='Live activity'
     }
     if($('close-ai'))$('close-ai').onclick=()=>space.classList.add('collapsed')
@@ -303,7 +303,7 @@ export function setupUI({topology,nodes,links,state}){
     // Keep runtime information visible on narrower displays via the Infrastructure panel.
     const runtimeInfo=elem('div','','infra-event')
     runtimeInfo.textContent='Runtime · Awaiting status'
-    $('tab-infra').prepend(runtimeInfo)
+    if($('tab-infra'))$('tab-infra').prepend(runtimeInfo)
     const impact=$('sim-strip')
     function simulation(alert){
         if(!impact)return
@@ -314,7 +314,7 @@ export function setupUI({topology,nodes,links,state}){
             $('risk-level-text').textContent='Syncing'
             $('risk-pill').className='pill pill-risk'
         }else{
-            impact.textContent='Server scenario · Map and diagnosis may reflect a simulated fault. Live Sync exits the scenario.'
+            impact.textContent='Server scenario · Map and diagnosis may reflect a simulated fault.'
             $('kpi-drop').textContent=simValue==null?'—':simValue.toFixed(1)+'%'
         }
         document.body.classList.toggle('scenario',!impact.hidden)
@@ -485,7 +485,7 @@ export function setupUI({topology,nodes,links,state}){
     const metricEls=all('.metric')
     const format=(v,i)=>word(v==null?null:i===2?v.toFixed(2):v,units[i])
     let highlight=0
-    metricEls.forEach((b,i)=>b.onclick=()=>{highlight=i;tabs[3].click()})
+    metricEls.forEach((b,i)=>b.onclick=()=>{highlight=i;tabs.find(t=>t.dataset.tab==='trends')?.click()})
     function telemetry(data){
         snapshot=data
         last=Date.now()
@@ -502,7 +502,7 @@ export function setupUI({topology,nodes,links,state}){
             $('kpi-throughput').textContent=data.summary?.throughput_label||'0 bps'
             $('kpi-throughput').title=`UL ${lt.ul_label||'0 bps'} · DL ${lt.dl_label||'0 bps'} · ${Math.round(lt.pps||0)} pps · ${lt.active_traffic_ues??0} flowing UEs`
         }
-        $('last-event').textContent=data.live_activity?.[0]||'No recent activity'
+        if($('last-event'))$('last-event').textContent=data.live_activity?.[0]||'No recent activity'
         if(v[2]==null||v[1]==null||v[0]==null||v[4]==null){
             if($('risk-level-text').textContent==='NORMAL')$('risk-level-text').textContent='Partial data'
         }

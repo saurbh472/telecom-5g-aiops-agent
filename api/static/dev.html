@@ -103,8 +103,7 @@
             
         <span id="sync-state" role="status">Connecting…</span>
         <div class="actions">
-          <button class="btn btn-auto-on" id="btn-auto-update" onclick="toggleAutoUpdate()" title="Toggle automatic refresh every two seconds"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#RefreshCw"/></svg><span id="auto-update-text">Auto: ON</span></button>
-          <button class="btn" id="btn-live-sync" onclick="refreshStatus(true)" title="Return to live telemetry and refresh"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Radio"/></svg>Live Sync</button>
+          <button class="btn btn-auto-on" id="btn-auto-update" onclick="toggleAutoUpdate()" title="Toggle automatic refresh every three seconds"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#RefreshCw"/></svg><span id="auto-update-text">Auto: ON</span></button>
           <div class="menu-wrap">
             <button id="simulate" aria-expanded="false" aria-controls="simulation-menu"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#FlaskConical"/></svg>Simulation <svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ChevronDown"/></svg></button>
             <div class="popover" id="simulation-menu" hidden>
@@ -124,7 +123,7 @@
           </div>
         </div>
       </div>
-      <div id="sim-strip" hidden>Server simulation · Scenario results are separate from incoming network measurements. Select Live Sync to leave.</div>
+      <div id="sim-strip" hidden>Server simulation · Scenario results are separate from incoming network measurements.</div>
       <section class="metrics" aria-label="Network measurements"><button class="metric" title="Connected devices and base stations · View analytics"><span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Users"/></svg>Active UEs / gNBs</span><strong id="kpi-ues">—</strong><span class="trend" aria-hidden="true"></span></button>
 <button class="metric" title="Functions in the latest infrastructure snapshot · View analytics"><span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Boxes"/></svg>Network functions</span><strong id="pods-state-tag">—</strong><span class="trend" aria-hidden="true"></span></button>
 <button class="metric" title="Peak drop across N3, N4 and N6 · View analytics"><span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Activity"/></svg>UPF packet loss</span><strong id="kpi-drop">—</strong><span class="trend" aria-hidden="true"></span></button>
@@ -144,7 +143,7 @@
           </div>
           <div id="scene-container"><div id="labels"></div></div>
           <div class="map-zoom"><button class="iconbtn" id="plus" title="Zoom in" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Plus"/></svg></button><button class="iconbtn" id="minus" title="Zoom out" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Minus"/></svg></button></div>
-          <div class="key"><span>Core</span><span>Data</span><span>AI</span><span>Fault</span><small>Live verified (2s)</small></div>
+          <div class="key"><span>Core</span><span>Data</span><span>AI</span><span>Fault</span><small>Live verified (3s)</small></div>
           <footer class="hud-footer glass">
         <div id="selected-node-hint">
             <svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#MousePointer2"/></svg> Drag to rotate · Scroll to zoom · Select a node
@@ -175,14 +174,6 @@
             <div class="panel-section">
                 <div class="section-title">
                     <span><i class="fa-solid fa-bell"></i> Incident history</span>
-                    <div style="display:flex;gap:6px;margin-left:auto;">
-                        <button class="btn-mini" onclick="refreshNotifications()" title="Refresh stored notifications">
-                            <i class="fa-solid fa-rotate"></i> Refresh
-                        </button>
-                        <button class="btn-mini" onclick="clearNotifications()" title="Clear stored notifications">
-                            <i class="fa-solid fa-trash-can"></i> Clear
-                        </button>
-                    </div>
                 </div>
                 <div class="notif-hint">Click any incident to inspect exact DB, API, Docker Log & RAG sources.</div>
                 <div class="notif-list" id="notif-list">

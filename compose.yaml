@@ -1,0 +1,25 @@
+services:
+  aiops:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: telecom-5g-aiops-agent:local
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    ports:
+      - "${HOST_PORT:-8000}:8000"
+    volumes:
+      - rag-data:/app/rag/chroma_db
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  rag-data:

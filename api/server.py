@@ -782,6 +782,18 @@ def get_status(live_network: bool = False):
     }
 
 
+def _fetch_live_nf_responses(api_plugin: APIStatsPlugin) -> Dict[str, Any]:
+    # Keep calls to embedded NF HTTP servers sequential; they are not safe to poll concurrently.
+    return {
+        "smf_pfcp": api_plugin.fetch_api_stats("smf_pfcp_status"),
+        "smf_throughput": api_plugin.fetch_api_stats("smf_throughput"),
+        "amf_counts": api_plugin.fetch_api_stats("amf_gnb_ue_total_count"),
+        "amf_gnb_list": api_plugin.fetch_api_stats("amf_gnb_ue_list"),
+        "amf_latency": api_plugin.fetch_api_stats("amf_latency"),
+        "upf_status": api_plugin.fetch_api_stats("upf_if_combine_stat"),
+    }
+
+
 @app.get("/api/infra/live")
 def get_live_infrastructure():
     """
@@ -791,7 +803,7 @@ def get_live_infrastructure():
     db_cfg = platform.cfg.get("databases", {})
     llm_cfg = platform.cfg.get("llm", {})
 
-    # 1-4. Run DB health, DB telemetry, REST APIs, and Hermes/Nemotron health IN PARALLEL (<500ms total!)
+    # Run DB telemetry and Hermes health in parallel; poll the embedded NF APIs sequentially below.
     hermes_health_url = str(llm_cfg.get("hermes_health_url", "http://192.168.2.3:8642/health"))
     hermes_base = hermes_health_url.replace("/health", "")
     active_model = str(llm_cfg.get("model", "nvidia/nemotron-3.5-super-vl-120b-a12b"))
@@ -812,10 +824,6 @@ def get_live_infrastructure():
                 st["version"] = "Nemotron 3.5 120B"
         return st
 
-    def _quick_upf_probe():
-        resp = platform.api_plugin.fetch_api_stats("upf_if_combine_stat")
-        return {"status": resp.get("status", "unreachable")}
-
     with ThreadPoolExecutor(max_workers=10) as pool:
         f_db_health = pool.submit(lambda: platform.db_plugin.health_check().get("databases", {}))
         f_nf = pool.submit(lambda: (platform.db_plugin.run_db_metric("nf_status_overview", max_rows=30).get("data") or {}).get("rows") or [])
@@ -828,12 +836,6 @@ def get_live_infrastructure():
         f_gnb_db = pool.submit(lambda: (platform.db_plugin.run_db_metric("gnb_status_overview", max_rows=20).get("data") or {}).get("rows") or [])
         f_rt_tp = pool.submit(lambda: (platform.db_plugin.run_db_metric("upf_realtime_throughput", max_rows=12).get("data") or {}).get("rows") or [])
         f_sess_stats = pool.submit(lambda: (platform.db_plugin.run_db_metric("live_sess_stats_top", max_rows=50).get("data") or {}).get("rows") or [])
-        f_smf_pfcp = pool.submit(platform.api_plugin.fetch_api_stats, "smf_pfcp_status")
-        f_smf_tp = pool.submit(platform.api_plugin.fetch_api_stats, "smf_throughput")
-        f_amf_counts = pool.submit(platform.api_plugin.fetch_api_stats, "amf_gnb_ue_total_count")
-        f_amf_gnb_list = pool.submit(platform.api_plugin.fetch_api_stats, "amf_gnb_ue_list")
-        f_amf_lat = pool.submit(platform.api_plugin.fetch_api_stats, "amf_latency")
-        f_upf_stat = pool.submit(_quick_upf_probe)
         f_hermes = pool.submit(_check_hermes)
         f_containers = pool.submit(lambda: (platform.runtime_driver.list_services(filter_5g=True, include_stats=False).get("data") or {}).get("services") or [])
 
@@ -856,15 +858,17 @@ def get_live_infrastructure():
         gnb_db_rows = f_gnb_db.result()
         rt_tp_rows = f_rt_tp.result()
         sess_stat_rows = f_sess_stats.result()
-        smf_pfcp = f_smf_pfcp.result()
-        smf_tp_resp = f_smf_tp.result()
-        amf_counts = f_amf_counts.result()
-        amf_gnb_list_resp = f_amf_gnb_list.result()
-        amf_lat = f_amf_lat.result()
-        upf_stat = f_upf_stat.result()
         hermes_status = f_hermes.result()
         docker_containers = f_containers.result()
         upf_logs_resp = f_upf_logs.result()
+
+    nf_api_responses = _fetch_live_nf_responses(platform.api_plugin)
+    smf_pfcp = nf_api_responses["smf_pfcp"]
+    smf_tp_resp = nf_api_responses["smf_throughput"]
+    amf_counts = nf_api_responses["amf_counts"]
+    amf_gnb_list_resp = nf_api_responses["amf_gnb_list"]
+    amf_lat = nf_api_responses["amf_latency"]
+    upf_stat = {"status": nf_api_responses["upf_status"].get("status", "unreachable")}
 
     databases_view = [
         {
@@ -1897,17 +1901,44 @@ def clear_notifications():
 
 
 @app.get("/api/notifications/{notif_id}/evidence")
-def get_notification_live_evidence(notif_id: str):
+def get_notification_live_evidence(notif_id: str, recommendation: bool = False):
     """
-    On-demand REAL evidence fetcher for a specific notification:
-    pulls actual live docker logs from 192.168.2.7:2375, runs real dynamic RAG search,
-    queries live DB predictions, and polls live NF REST APIs — zero static placeholders.
+    On-demand evidence fetcher for a specific notification. The client can request
+    an AI recommendation without polling live NF APIs; Developer view retains full evidence.
     """
     notif = next((n for n in platform.notifications if n.get("id") == notif_id), None)
     if not notif:
         return {"status": "error", "error": f"Notification '{notif_id}' not found"}
 
     component = notif.get("component", "niralos-upf-1")
+    if recommendation:
+        title = str(notif.get("title") or "")
+        summary = str(notif.get("summary") or "")
+        investigation = platform.brain.investigate(
+            alert={
+                "alert_type": str(notif.get("category") or "INCIDENT"),
+                "risk_level": str(notif.get("severity") or "WARNING"),
+                "reasons": [text for text in (title, summary) if text],
+                "snapshot": notif.get("metrics_snapshot") or {},
+            },
+            user_query=(
+                "Based on this incident and the collected evidence, provide one concise, "
+                "actionable next step in suggested_fix."
+            ),
+            selected_node=component,
+            include_live_network=False,
+        )
+        diagnosis = investigation.get("diagnosis") or {}
+        suggested_fix = diagnosis.get("suggested_fix")
+        if not isinstance(suggested_fix, str) or not suggested_fix.strip():
+            return {"status": "error", "error": "The investigation did not produce a recommendation"}
+        return {
+            "status": "ok",
+            "notification": notif,
+            "recommendation": suggested_fix.strip(),
+            "recommendation_source": diagnosis.get("llm_mode", "unknown"),
+        }
+
     rag_query = f"{notif.get('title', '')} {notif.get('summary', '')}"
 
     with ThreadPoolExecutor(max_workers=5) as pool:

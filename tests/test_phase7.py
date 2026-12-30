@@ -2,6 +2,8 @@
 """End-to-end verification suite for Phase 7 (FastAPI Bridge, WebSocket Agent Stream, Action Approval)."""
 
 import sys
+import threading
+import time
 from pathlib import Path
 from fastapi.testclient import TestClient
 
@@ -9,7 +11,78 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from api.server import app
+from api import server
+from api.server import _fetch_live_nf_responses, app
+
+
+def test_live_nf_api_polls_sequentially():
+    endpoints = []
+    active_calls = 0
+    max_active_calls = 0
+    lock = threading.Lock()
+
+    class RecordingAPIPlugin:
+        def fetch_api_stats(self, endpoint):
+            nonlocal active_calls, max_active_calls
+            with lock:
+                active_calls += 1
+                max_active_calls = max(max_active_calls, active_calls)
+                endpoints.append(endpoint)
+            time.sleep(0.01)
+            with lock:
+                active_calls -= 1
+            return {"endpoint": endpoint}
+
+    responses = _fetch_live_nf_responses(RecordingAPIPlugin())
+
+    assert endpoints == [
+        "smf_pfcp_status",
+        "smf_throughput",
+        "amf_gnb_ue_total_count",
+        "amf_gnb_ue_list",
+        "amf_latency",
+        "upf_if_combine_stat",
+    ]
+    assert max_active_calls == 1
+    assert responses["upf_status"] == {"endpoint": "upf_if_combine_stat"}
+
+
+def test_client_notification_recommendation_uses_brain_without_live_network(monkeypatch):
+    notification = {
+        "id": "recommendation-test",
+        "title": "SMF PFCP association failed",
+        "summary": "The SMF lost its PFCP association.",
+        "category": "PFCP",
+        "severity": "CRITICAL",
+        "component": "niralos-smf-1",
+        "metrics_snapshot": {"packet_drop_pct": 0},
+    }
+    calls = []
+
+    class RecordingBrain:
+        def investigate(self, **kwargs):
+            calls.append(kwargs)
+            return {
+                "diagnosis": {
+                    "suggested_fix": "Inspect SMF PFCP connectivity before restarting the service.",
+                    "llm_mode": "hermes_live",
+                }
+            }
+
+    monkeypatch.setattr(server.platform, "notifications", [notification])
+    monkeypatch.setattr(server.platform, "brain", RecordingBrain())
+
+    result = server.get_notification_live_evidence("recommendation-test", recommendation=True)
+
+    assert result["status"] == "ok"
+    assert result["recommendation"] == "Inspect SMF PFCP connectivity before restarting the service."
+    assert result["recommendation_source"] == "hermes_live"
+    assert len(calls) == 1
+    assert calls[0]["include_live_network"] is False
+    assert calls[0]["alert"]["reasons"] == [
+        "SMF PFCP association failed",
+        "The SMF lost its PFCP association.",
+    ]
 
 
 def test_root_and_plugins_registry():

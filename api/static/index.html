@@ -22,7 +22,6 @@
       <div class="brand" ondblclick="window.location.href='/dev'" title="Telecom 5G AIOps"><img class="brand-logo logo-light" src="/static/logo-light.svg" alt="Telecom 5G AIOps"><img class="brand-logo logo-dark" src="/static/logo-dark.svg" alt="Telecom 5G AIOps"></div>
       <nav class="tab-bar" aria-label="Workspace"><button class="tab-btn active" data-tab="live" title="Overview" onclick="switchLeftTab('live', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#LayoutDashboard"/></svg>Overview</button>
 <button class="tab-btn " data-tab="alerts" title="Incidents" onclick="switchLeftTab('alerts', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Bell"/></svg>Incidents<span class="tab-badge" id="notif-badge">–</span></button>
-<button class="tab-btn " data-tab="infra" title="Infrastructure" onclick="switchLeftTab('infra', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Layers"/></svg>Infrastructure</button>
 <button class="tab-btn " data-tab="trends" title="Analytics" onclick="switchLeftTab('trends', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ChartSpline"/></svg>Analytics</button>
 <button class="tab-btn " data-tab="predict" title="Predictions &amp; Insights" onclick="switchLeftTab('predict', this)"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Sparkles"/></svg>Predictions</button></nav>
       <div class="tools">
@@ -40,8 +39,7 @@
             
         <span id="sync-state" role="status">Connecting…</span>
         <div class="actions">
-          <button class="btn btn-auto-on" id="btn-auto-update" onclick="toggleAutoUpdate()" title="Toggle automatic refresh every two seconds"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#RefreshCw"/></svg><span id="auto-update-text">Auto: ON</span></button>
-          <button class="btn" id="btn-live-sync" onclick="refreshStatus(true)" title="Return to live telemetry and refresh"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Radio"/></svg>Live Sync</button>
+          <button class="btn btn-auto-on" id="btn-auto-update" onclick="toggleAutoUpdate()" title="Toggle automatic refresh every three seconds"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#RefreshCw"/></svg><span id="auto-update-text">Auto: ON</span></button>
         </div>
       </div>
       <section class="metrics" aria-label="Network measurements"><button class="metric" title="Connected devices and base stations · View analytics"><span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Users"/></svg>Active UEs / gNBs</span><strong id="kpi-ues">—</strong><span class="trend" aria-hidden="true"></span></button>
@@ -63,7 +61,7 @@
           </div>
           <div id="scene-container"><div id="labels"></div></div>
           <div class="map-zoom"><button class="iconbtn" id="plus" title="Zoom in" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Plus"/></svg></button><button class="iconbtn" id="minus" title="Zoom out" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Minus"/></svg></button></div>
-          <div class="key"><span>Core</span><span>Data</span><span>AI</span><span>Fault</span><small>Live verified (2s)</small></div>
+          <div class="key"><span>Core</span><span>Data</span><span>AI</span><span>Fault</span><small>Live verified (3s)</small></div>
           <footer class="hud-footer glass">
         <div id="selected-node-hint">
             <svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#MousePointer2"/></svg> Drag to rotate · Scroll to zoom · Select a node
@@ -73,64 +71,31 @@
             <button class="btn-mini" onclick="toggleAutoOrbit()"><i class="fa-solid fa-arrows-spin"></i> <span id="orbit-btn-text">Pause Orbit</span></button>
         </div>
     </footer>
-          <button id="activity"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#AudioLines"/></svg><b>Activity</b><span id="last-event">Awaiting telemetry</span><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#ChevronUp"/></svg></button>
-          <aside class="panel-left" hidden>
-            <div class="sheet-title"><h2 id="sheet-name">Live activity</h2><button class="iconbtn" id="dismiss-sheet" title="Close panel" aria-label="Close panel"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#X"/></svg></button></div>
-            <!-- TAB 1: LIVE FEED (FRONT VIEW) -->
-        <div class="tab-pane active" id="tab-live">
-            <div class="panel-section">
-                <div class="section-title">
-                    <span><i class="fa-solid fa-satellite-dish"></i> Live activity</span>
-                    <span class="mini-tag" id="infra-sync-tag">Waiting</span>
-                </div>
-                <div class="infra-activity-list" id="infra-activity-list">
-                    <div class="feed-empty">Waiting for the first update…</div>
-                </div>
+          <div class="client-path-footer" aria-label="5G core traffic path">
+            <span class="client-path-title"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#Network"/></svg><strong>5G path</strong></span>
+            <div class="client-path-flow">
+              <span class="client-path-step"><strong>AMF</strong><small>Registration</small></span>
+              <span class="client-path-arrow" aria-hidden="true">›</span>
+              <span class="client-path-step"><strong>SMF</strong><small>Session control</small></span>
+              <span class="client-path-arrow" aria-hidden="true">›</span>
+              <span class="client-path-step"><strong>UPF</strong><small>Traffic forwarding</small></span>
+              <span class="client-path-arrow" aria-hidden="true">›</span>
+              <span class="client-path-step"><strong>N6</strong><small>Data network</small></span>
             </div>
-        </div>
+          </div>
+          <aside class="panel-left" hidden>
+            <div class="sheet-title"><h2 id="sheet-name">Overview</h2><button class="iconbtn" id="dismiss-sheet" title="Close panel" aria-label="Close panel"><svg class="icon" aria-hidden="true"><use href="/static/vendor/glyphs.svg#X"/></svg></button></div>
 
         <!-- TAB 2: PERSISTENT NOTIFICATIONS & INCIDENT HISTORY (WITH SOURCE LINEAGE) -->
         <div class="tab-pane" id="tab-alerts">
             <div class="panel-section">
                 <div class="section-title">
                     <span><i class="fa-solid fa-bell"></i> Incident history</span>
-                    <div style="display:flex;gap:6px;margin-left:auto;">
-                        <button class="btn-mini" onclick="refreshNotifications()" title="Refresh stored notifications">
-                            <i class="fa-solid fa-rotate"></i> Refresh
-                        </button>
-                        <button class="btn-mini" onclick="clearNotifications()" title="Clear stored notifications">
-                            <i class="fa-solid fa-trash-can"></i> Clear
-                        </button>
-                    </div>
                 </div>
                 <div class="notif-hint">Click any incident to inspect service telemetry, KPIs, and network diagnostics.</div>
                 <div class="notif-list" id="notif-list">
                     <div class="feed-empty">No stored notifications yet.</div>
                 </div>
-            </div>
-        </div>
-
-        <!-- TAB 3: INFRASTRUCTURE, DATABASES, 5G CORE NFs & PLUGINS -->
-        <div class="tab-pane" id="tab-infra">
-            <div class="panel-section">
-                <div class="section-title">
-                    <span><i class="fa-solid fa-database"></i> Database health</span>
-                </div>
-                <div class="db-list" id="db-list"></div>
-            </div>
-
-            <div class="panel-section" style="margin-top:8px;">
-                <div class="section-title">
-                    <span><i class="fa-solid fa-server"></i> Network functions</span>
-                </div>
-                <div class="node-list" id="node-list"></div>
-            </div>
-
-            <div class="panel-section" style="margin-top:8px;">
-                <div class="section-title">
-                    <span><i class="fa-solid fa-plug"></i> Connected plug-ins</span>
-                </div>
-                <div class="plugin-chips" id="plugin-chips"></div>
             </div>
         </div>
 

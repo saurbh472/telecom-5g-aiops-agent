@@ -2,7 +2,7 @@
 
 An autonomous **AIOps monitoring, root-cause analysis, and operator-assisted remediation platform** built for 5G Core networks (such as NiralOS / Open5GS).
 
-Traditional container orchestrators only check whether pods or containers are `Running`. In 5G networks, services frequently suffer from **silent degradation**—for example, a UPF pod staying green while silently dropping 20% of N3/N4/N6 packets, spiking latency, or losing PFCP associations. This platform continuously correlates multi-source telemetry, detects anomalies proactively, investigates incidents using a 4-step **LangGraph** AI workflow grounded in 3GPP runbooks via **RAG**, and recommends safe remediations behind explicit operator approval.
+Traditional container orchestrators only check whether pods or containers are `Running`. In 5G networks, services frequently suffer from **silent degradation**—for example, a UPF pod staying green while silently dropping 20% of N3/N4/N6 packets, spiking latency, or losing PFCP associations. This platform brings together multi-source telemetry, anomaly-scoring components, and a 4-step **LangGraph** investigation workflow grounded in 3GPP runbooks via **RAG**. It returns evidence-based diagnoses and recommends safe remediations behind explicit operator approval; see the watcher note below for the current background-loop startup behavior.
 
 ---
 
@@ -24,7 +24,7 @@ Traditional container orchestrators only check whether pods or containers are `R
 
 ## Key Features
 
-- **Silent Degradation Detection:** Continuous 30-second monitoring loop combining `scikit-learn` `IsolationForest` (with a pure-Python z-score fallback), a domain `RiskEngine`, and hard telecom KPI floors across 8 signals (`packet_drop_pct`, `upf_latency_ms`, `amf_latency_ms`, `error_rate`, `parse_error_rate`, `cpu_pct_max`, `critical_alarms`, `crash_detected`).
+- **Silent Degradation Detection:** `AnomalyWatcher` combines `scikit-learn` `IsolationForest` (with a pure-Python z-score fallback), a domain `RiskEngine`, and telecom KPI floors across 8 signals (`packet_drop_pct`, `upf_latency_ms`, `amf_latency_ms`, `error_rate`, `parse_error_rate`, `cpu_pct_max`, `critical_alarms`, `crash_detected`). The watcher implements a configurable 30-second loop; see the runtime note below for what the standard API startup currently enables.
 - **4-Step LangGraph Investigation Brain:** Structured `StateGraph` workflow that maps blast radius, gathers live evidence across 4 telemetry plugins, retrieves 3GPP cause codes and troubleshooting runbooks, and produces structured root-cause diagnoses and remediation plans.
 - **Multi-Provider LLM Failover:** Works with OpenAI-compatible endpoints (Hermes Agent, NVIDIA Nemotron, Groq, Ollama, vLLM, OpenRouter) and Google Gemini native API, with automatic failover and a **deterministic rule-based fallback** when no API key is configured.
 - **RAG Knowledge Base:** Persistent ChromaDB vector store (with automatic pure-Python BM25 fallback) performing section-aware Markdown chunking over `rag/docs/` (`3gpp_cause_codes.md`, `niralos_service_map.md`, `troubleshooting_runbooks.md`).
@@ -47,7 +47,7 @@ flowchart LR
     subgraph Sources["5G Core Telemetry Sources"]
         R["Docker / Kubernetes<br/>(or Mock Fallback)"]
         L["Service Logs<br/>(UPF / Core)"]
-        DB["TimescaleDB · MongoDB<br/>MySQL (Read-Only)"]
+        DB["TimescaleDB · MongoDB<br/>MySQL telemetry / analytics"]
         API["SMF · AMF · UPF<br/>NRF · NSSF REST APIs"]
     end
 
@@ -80,11 +80,12 @@ flowchart LR
 
     RP & LP & DP & AP --> W
     W --> F
-    W -->|"Alert / Anomaly"| B
+    W -->|"Watcher alert event"| FA
     RP & LP & DP & AP --> B
     NS -.-> B
     RAG --> B
     LLM --> B
+    FA -->|"Explicit investigation request"| B
     B --> FA
     F --> FA
     FA <--> UI
@@ -96,12 +97,90 @@ flowchart LR
 
 Implemented strictly with LangGraph `StateGraph` in `brain/agent.py`:
 
-1. **`triage`** — Parses the watcher alert or operator query and maps service dependencies and blast radius from `config/topology_map.yaml`.
-2. **`investigate`** — Queries the 4 telemetry plugins (`RuntimeDriver`, `LogsPlugin`, `DBStatsPlugin`, `APIStatsPlugin`) to gather container health, recent errors, KPI metrics, and signaling status.
+1. **`triage`** — Parses an alert supplied to an investigation or an operator query and maps service dependencies and blast radius from `config/topology_map.yaml`.
+2. **`investigate`** — Gathers runtime and log evidence, and queries `DBStatsPlugin` and `APIStatsPlugin` only when `include_live_network=true`.
 3. **`rag_lookup`** — Searches `rag/chroma_db` (or BM25 fallback) for relevant 3GPP cause codes, NiralOS service topology notes, and troubleshooting runbooks.
 4. **`diagnose`** — Synthesizes a structured JSON diagnosis (root cause, confidence, evidence summary, and safe remediation plan) using the active LLM provider chain, or falls back deterministically if no LLM key is set or reachable.
 
 Each step emits real-time events over `WS /ws/agent-stream` so operators can watch the investigation live in the dashboard.
+
+### Code map: what each part does
+
+| Code | Responsibility | How it connects |
+| :--- | :--- | :--- |
+| `api/server.py` | Composition root: constructs shared services, hosts the web UI, REST routes, and WebSocket endpoint. | Passes the same plugin and RAG instances to the brain and watcher. |
+| `api/static/` | Client and Developer dashboards, 3D topology, UI behavior, and styles. | Calls FastAPI over HTTP and listens for updates on `/ws/agent-stream`; it does not call Hermes or databases directly. |
+| `plugins/runtime_driver.py` | Reads container/pod state and resource data using Docker, Kubernetes, or mock mode. | Used by the API, logs plugin, watcher, and AI investigation. |
+| `plugins/logs_plugin.py` | Reads runtime or configured file logs and parses them into normalized events. | Uses `RuntimeDriver` for container logs and parser code in `app/parser/` for log formats. |
+| `plugins/db_plugin.py` | Runs named telemetry queries and health checks against MySQL, TimescaleDB, and MongoDB. | Uses connection/query definitions from `config/config.yaml` and `config/queries.yaml`. |
+| `plugins/api_plugin.py` | Calls 5G NF REST endpoints such as SMF, AMF, and UPF. | Endpoint URLs come from `config/apis.yaml`; NF calls have per-NF locking and caching. |
+| `plugins/netsec_stub.py` | Placeholder extension point, not a functioning IDS/scanner integration. | Advertised in the plugin registry; no security products need to be installed for it. |
+| `watcher/anomaly_watcher.py`, `watcher/forecaster.py` | Normalize KPIs, score risk/anomalies, and produce forecasts/insights. | Uses runtime, logs, database, and NF API plugins. |
+| `brain/agent.py` | Runs the four LangGraph steps and formats the diagnosis/action recommendation. | Receives evidence from plugins, runbook matches from RAG, and optionally calls an LLM provider. |
+| `rag/rag_store.py`, `rag/docs/` | Chunks local Markdown runbooks, indexes them, and retrieves relevant passages. | Passages are included in the diagnosis prompt; RAG can fall back to local lexical ranking. |
+| `config/` | YAML configuration for integrations, queries, topology, and environment-variable overrides. | Loaded by the API and plugin constructors at startup. |
+| `app/` | Shared log parsers, feature extraction, ML/risk code, and MySQL repositories. | The main API reuses these modules for parsing and telemetry persistence. |
+| `app/main.py`, `app/api.py` | Optional standalone log-ingestion pipeline and its separate analytics API/UI. | Neither is started by the current Compose service; `app/api.py` also defaults to port 8000, so don't start both API entrypoints on the same host port. |
+| `tests/` | Phase-based unit and API workflow tests. | Validates plugins, investigation paths, telemetry safety, and approval flows. |
+
+There are **two different FastAPI entrypoints** in the repository: `api/server.py` is the primary AIOps dashboard/API used by Docker Compose; `app/api.py` is the separate log analytics API associated with the optional ingestion pipeline.
+
+### What happens at runtime
+
+1. **Startup:** `api/server.py` loads YAML configuration, creates the plugins, initializes the RAG store from `rag/docs/`, builds the LangGraph brain, and constructs the watcher.
+2. **Dashboard:** FastAPI serves `api/static/index.html` (and the Developer view). The browser requests status, infrastructure, analytics, and incident data from REST routes and connects to the WebSocket for investigation/action events.
+3. **Live overview:** The browser refreshes infrastructure and notifications about every three seconds. `/api/infra/live` assembles telemetry; independent database/runtime work can run in parallel, while its embedded NF REST calls are issued sequentially. The API plugin also applies caching and per-NF request locking.
+4. **Investigation:** `/api/investigate` or a dashboard action runs triage → evidence collection → RAG search → diagnosis. Each completed step can be streamed to the browser. With `include_live_network=false`, the investigation still reads runtime/log evidence but skips its database and NF REST queries.
+5. **Recommendation and action:** The diagnosis is advisory. A proposed remediation is registered as a pending approval; it is not supposed to execute until `/api/action/approve` is called by an operator. The runtime plugin performs the approved action and the API records an in-memory audit entry.
+
+> **Current watcher behavior:** `AnomalyWatcher` has a configurable 30-second background loop and the FastAPI lifespan stops it on shutdown, but the lifespan currently does not call `start_background()`. `/api/status` performs an on-demand evaluation when there is no cached evaluation (`live_network` defaults to false), and fault-injection routes can evaluate synthetic events. If the watcher is started, its callback broadcasts an alert event; it does not automatically launch the four-step brain investigation. The dashboard's three-second overview refresh is a separate telemetry refresh; it does not itself start the 30-second watcher. The `auto_trigger_brain` config value is currently not wired into this flow. If continuous autonomous alerts and investigations are a deployment requirement, explicitly wire and validate those behaviors before relying on them.
+
+### Hermes, LLM providers, and RAG: what must be installed?
+
+**Hermes is optional and is not installed in this repository's application container.** It is an inference server that can run on one separate GPU/server host and expose an OpenAI-compatible HTTP endpoint. The AIOps service sends compact telemetry and retrieved runbook text to that endpoint; the browser never connects to Hermes directly. One reachable Hermes endpoint can serve multiple AIOps instances, subject to its capacity and the app's credentials/network policy.
+
+| Choice | What runs where | What to configure |
+| :--- | :--- | :--- |
+| Hermes on-prem | Hermes and its chosen model run once on a reachable inference host; this AIOps app remains a separate service. | `LLM_ACTIVE_PROVIDER=hermes`, `LLM_BASE_URL=http://<reachable-hermes-host>:<port>/v1`, `LLM_MODEL=<model-served-by-hermes>`, and a non-empty `LLM_API_KEY` accepted by that endpoint. |
+| NVIDIA/Gemini hosted API | No Hermes server is required; the provider serves the model. | Select `nvidia` or `gemini`/`auto` and provide the matching provider key/model settings. The container needs outbound network access. |
+| Rule-based mode | No model server, GPU, or LLM key. | `LLM_ACTIVE_PROVIDER=rule`; diagnosis uses the repository's deterministic evidence-based fallback. |
+
+In this implementation, an empty API key causes an LLM provider to be skipped. For an internal Hermes endpoint without authentication, configure it to accept the bearer token you supply (or use the endpoint's documented token convention); do not assume an empty key will be sent. Use a hostname/IP reachable **from inside the container**—`localhost` inside the AIOps container means that same container, not the host or another VM. Do not put real keys in Git.
+
+With `LLM_ACTIVE_PROVIDER=auto`, the current implementation tries configured NVIDIA, Gemini, then Hermes providers (followed by any configured custom providers); unavailable providers are skipped and the deterministic diagnosis is used if none succeeds. Selecting `hermes` puts Hermes first in that order. The runtime provider switcher in the dashboard updates the active process only; it does not rewrite `.env`.
+
+The Hermes host—not every AIOps container—needs the compute resources required by its selected model (often substantial GPU memory for large models). When Hermes is remote, the AIOps container can run without a GPU; it only needs network access to Hermes.
+
+**RAG is separate from Hermes but embedded in the AIOps app.** The `chromadb` Python package is installed with the app; `RAGStore` indexes `rag/docs/` into a local persistent ChromaDB directory and queries it before the LLM call. No separate ChromaDB service or Hermes-side RAG installation is required. Docker Compose persists the index in `rag-data`. Chroma's default embedding function may need to fetch its embedding model on first use; if Chroma/embedding initialization fails, the code falls back to local lexical ranking. The model inference server receives the selected passages, not the vector database itself.
+
+### Deployment architecture
+
+```mermaid
+flowchart LR
+    U["Operator browser"] -->|HTTPS in production| P["Reverse proxy / ingress<br/>(TLS + authentication to add)"]
+    P --> A["AIOps app<br/>FastAPI + dashboard + plugins + brain"]
+    A --> V["Persistent rag-data volume<br/>embedded ChromaDB"]
+    A --> R["Docker Engine or Kubernetes API<br/>(optional runtime integration)"]
+    A --> N["5G NF REST APIs<br/>SMF / AMF / UPF / NRF / NSSF"]
+    A --> D["Existing databases<br/>MySQL / TimescaleDB / MongoDB"]
+    A --> H["Hermes endpoint<br/>(optional, separate host)"]
+    A --> C["NVIDIA / Gemini API<br/>(optional alternative)"]
+    L["Configured log file"] --> W["Optional app/main.py pipeline"]
+    W --> D
+```
+
+The current `compose.yaml` builds and runs **only the AIOps app**. It does not install or start Hermes, a model, the 5G network functions, or the MySQL/TimescaleDB/MongoDB services. Those systems must already exist and be reachable if you want their live data. The RAG index is the exception: it is built locally from the checked-in runbooks and persisted in a Compose volume.
+
+### Deployment, one step at a time
+
+1. **Choose the scope:** use mock/runtime + rule mode for a UI/demo; use a lab deployment for live telemetry; choose a reachable Hermes or hosted LLM only if generated LLM diagnoses are needed.
+2. **Prepare dependencies:** make the database, NF REST API, runtime API, and optional LLM endpoints reachable from the container network. Use read-only DB credentials where possible.
+3. **Configure:** copy `.env.example` to `.env` and set only the endpoints/credentials you need. Never use `localhost` for a different host from inside the container.
+4. **Build and start:** follow [Run with Docker Compose](#run-with-docker-compose), then check `docker compose ps`, `docker compose logs -f aiops`, `/api/info`, `/api/status`, and `/api/llm/config`.
+5. **Secure before wider access:** place it behind TLS and authentication, restrict network access/CORS, protect LLM and database secrets, and review the approval/action endpoints. The Developer view's UI gate is not a substitute for API authentication.
+6. **Deploy to a cluster if needed:** build/push the image to a registry, supply settings through ConfigMaps and Secrets, mount persistent storage for `/app/rag/chroma_db`, and expose it only through an authenticated TLS ingress. This repository does not currently include Kubernetes manifests or a Helm chart.
+
+Start with **one AIOps replica**. Notifications, pending action approvals, WebSocket connections, and watcher history are held in process memory; a restart loses that transient state, and multiple replicas do not share it. ChromaDB's named volume persists the RAG index, but it does not make those other states shared or durable. Before scaling horizontally, move shared state and coordination to durable/shared services and add an explicit single-watcher/leader strategy.
 
 ---
 
@@ -204,7 +283,7 @@ pip install -r requirements.txt
 
 All secrets and environment-specific endpoints are read from OS environment variables using `${ENV_VAR:default}` interpolation in `config/config.yaml` and `config/apis.yaml`.
 
-> **Important:** `config/loader.py` reads `os.getenv(...)` directly—it does **not** automatically load a `.env` file. Export variables in your shell (or process manager) before starting the server. Never commit API keys or `.env` files to Git.
+> **Important:** `config/loader.py` reads `os.getenv(...)` directly—it does **not** automatically load a `.env` file when you start Python directly. Export variables in your shell (or process manager) before starting the server. Docker Compose injects variables from `.env.example` and, optionally, `.env`. Never commit API keys or `.env` files to Git.
 
 | Variable | Description | Default in Config |
 | :--- | :--- | :--- |
@@ -222,6 +301,7 @@ All secrets and environment-specific endpoints are read from OS environment vari
 | `NVIDIA_MODEL` | NVIDIA model ID | `nvidia/nemotron-3.5-super-vl-120b-a12b` |
 | `GEMINI_API_KEY` | API key for Google Gemini AI Studio | *(empty)* |
 | `GEMINI_MODEL` | Gemini model ID | `gemini-3-flash-preview` |
+| `HOST_PORT` | Docker Compose host port mapped to the app's port 8000 | `8000` |
 | `DB_HOST` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | Analytics MySQL connection | `192.168.2.7` / `root` / *(empty)* / `network_ai` |
 | `MYSQL_BACKEND_HOST` / `MYSQL_BACKEND_USER` / `MYSQL_BACKEND_PASSWORD` / `MYSQL_BACKEND_DB` | Backend MySQL (read-only) | `192.168.2.7` / `root` / *(empty)* / `backend_db` |
 | `TIMESCALE_HOST` / `TIMESCALE_USER` / `TIMESCALE_PASSWORD` / `TIMESCALE_DB` | TimescaleDB (read-only) | `192.168.2.7` / `timescale_user` / *(override in prod)* / `timescale_db` |
@@ -269,6 +349,61 @@ uvicorn api.server:app --host 0.0.0.0 --port 8000
 ```
 
 Then open **http://localhost:8000** in your browser. Interactive API docs are available at **http://localhost:8000/docs**.
+
+### Run with Docker Compose
+
+#### Requirements and defaults
+
+- Docker Desktop with its Linux container engine (Windows/macOS), or Docker Engine on Linux.
+- Docker Compose v2.24 or newer (`docker compose version`).
+
+The Compose setup builds the API and dashboard from the included `Dockerfile`. It runs as a non-root user, maps host port `8000` to container port `8000`, and persists the ChromaDB/RAG index in the named `rag-data` volume. Defaults are `RUNTIME_MODE=mock` and `LLM_ACTIVE_PROVIDER=rule`, so a Docker daemon and LLM API key are not required. Live database/API panels still need their configured lab endpoints to be reachable from the container.
+
+#### Configure and start
+
+Compose loads `.env.example` as the default environment. To override settings, copy it to `.env` and edit that file; Compose loads `.env` after the example, so its values take precedence. For example:
+
+**Windows PowerShell**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+**Linux/macOS**
+
+```bash
+cp .env.example .env
+```
+
+Set `HOST_PORT` in `.env` to change the browser-facing port (for example, `HOST_PORT=8080`). The container still listens on port `8000`.
+
+Validate and build/start:
+
+```bash
+docker compose config --quiet
+docker compose up --build -d
+```
+
+Open **http://localhost:8000** (or the port configured by `HOST_PORT`). The API documentation is at `/docs`. Check container status and health with:
+
+```bash
+docker compose ps
+docker compose logs --tail=100 -f aiops
+```
+
+#### Connect to a live lab
+
+Edit `.env` to set the appropriate database credentials and reachable service addresses (see the environment-variable table above). For Docker runtime discovery, set `RUNTIME_MODE=docker` and configure `DOCKER_HOST` to a Docker daemon address reachable from the container. The default `DOCKER_HOST` in `config/config.yaml` targets the existing lab host; update it if your lab differs.
+
+Do not expose Docker's unauthenticated TCP API on port `2375` to an untrusted network. Prefer a protected, restricted-access daemon endpoint; the app does not mount the host Docker socket by default.
+
+#### Stop and clean up
+
+```bash
+docker compose down
+```
+
+This stops and removes the container while retaining the `rag-data` volume. To also delete the persisted RAG index, run `docker compose down --volumes`. Rebuild after code or dependency changes with `docker compose up --build -d`.
 
 ### Optional Utilities
 
