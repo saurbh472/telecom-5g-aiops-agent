@@ -54,6 +54,12 @@ class APIStatsPlugin(BasePlugin):
         self.default_headers = dict(self.defaults.get("headers", {}))
         self.endpoints: Dict[str, Dict[str, Any]] = cfg.get("endpoints", {})
         self._lock = threading.Lock()
+        self._nf_locks: Dict[str, threading.Lock] = {}
+        self._nf_last_call: Dict[str, float] = {}
+        self._nf_min_gap_s: float = float(self.defaults.get("min_gap_seconds", 0.5))
+        self._cache: Dict[str, Any] = {}
+        self._cache_ttl: float = float(self.defaults.get("cache_ttl_seconds", 30.0))
+        self._error_cache_ttl: float = float(self.defaults.get("error_cache_ttl_seconds", 15.0))
         self.global_enabled: bool = True
         self.disabled_endpoints: Set[str] = set()
         self.call_log: deque = deque(maxlen=120)
@@ -269,6 +275,12 @@ class APIStatsPlugin(BasePlugin):
             }
         return out
 
+    def _get_nf_lock(self, group: str) -> threading.Lock:
+        with self._lock:
+            if group not in self._nf_locks:
+                self._nf_locks[group] = threading.Lock()
+            return self._nf_locks[group]
+
     def fetch_api_stats(
         self,
         endpoint_name: str,
@@ -327,81 +339,111 @@ class APIStatsPlugin(BasePlugin):
                 )
             url = url.format(**provided)
 
-        t0 = time.perf_counter()
-        try:
-            with httpx.Client(timeout=timeout, headers=headers) as client:
-                resp = client.request(method, url, json=json_body)
-            lat_ms = round(resp.elapsed.total_seconds() * 1000, 2)
+        use_cache = (method == "GET") and (not bypass_disabled) and (not path_params) and (json_body is None) and (self._cache_ttl > 0)
+        nf_lock = self._get_nf_lock(group)
+        with nf_lock:
+            if use_cache:
+                cached = self._cache.get(endpoint_name)
+                if cached and (time.monotonic() - cached[0]) < cached[1]:
+                    return cached[2]
 
-            if resp.status_code >= 400:
-                err_msg = f"HTTP {resp.status_code}: {resp.text[:300]}"
-                self._record_call(endpoint_name, group, method, url, "http_error", resp.status_code, lat_ms, err_msg)
-                return self._envelope(
-                    status="http_error",
+            # Enforce minimum cooldown gap between ANY two calls to the same NF
+            last_t = self._nf_last_call.get(group, 0.0)
+            wait_s = self._nf_min_gap_s - (time.monotonic() - last_t)
+            if wait_s > 0:
+                time.sleep(wait_s)
+            self._nf_last_call[group] = time.monotonic()
+
+            t0 = time.perf_counter()
+            try:
+                with httpx.Client(timeout=timeout, headers=headers) as client:
+                    resp = client.request(method, url, json=json_body)
+                lat_ms = round(resp.elapsed.total_seconds() * 1000, 2)
+
+                if resp.status_code >= 400:
+                    err_msg = f"HTTP {resp.status_code}: {resp.text[:300]}"
+                    self._record_call(endpoint_name, group, method, url, "http_error", resp.status_code, lat_ms, err_msg)
+                    res = self._envelope(
+                        status="http_error",
+                        mode="live",
+                        data={"endpoint": endpoint_name, "url": url, "http_status": resp.status_code},
+                        error=err_msg,
+                    )
+                    if use_cache:
+                        self._cache[endpoint_name] = (time.monotonic(), self._error_cache_ttl, res)
+                    return res
+
+                if response_type == "text":
+                    lines = resp.text.splitlines()
+                    payload: Any = {
+                        "total_lines": len(lines),
+                        "tail_lines": lines[-50:],
+                    }
+                else:
+                    try:
+                        raw_json = resp.json()
+                        extract_fields = spec.get("extract_fields")
+                        if extract_fields and isinstance(raw_json, dict):
+                            payload = {k: raw_json.get(k) for k in extract_fields if k in raw_json}
+                        else:
+                            payload = _compact_payload(raw_json)
+                    except ValueError:
+                        payload = _compact_payload(resp.text)
+
+                self._record_call(endpoint_name, group, method, url, "ok", resp.status_code, lat_ms)
+                result = self._envelope(
+                    status="ok",
                     mode="live",
-                    data={"endpoint": endpoint_name, "url": url, "http_status": resp.status_code},
+                    data={
+                        "endpoint": endpoint_name,
+                        "group": group,
+                        "url": url,
+                        "http_status": resp.status_code,
+                        "latency_ms": lat_ms,
+                        "payload": payload,
+                    },
+                )
+                if use_cache:
+                    self._cache[endpoint_name] = (time.monotonic(), self._cache_ttl, result)
+                return result
+            except httpx.TimeoutException:
+                lat_ms = round((time.perf_counter() - t0) * 1000, 2)
+                err_msg = f"Request to '{url}' timed out after {timeout}s"
+                self._record_call(endpoint_name, group, method, url, "timeout", None, lat_ms, err_msg)
+                res = self._envelope(
+                    status="timeout",
+                    mode="live",
+                    data={"endpoint": endpoint_name, "url": url, "timeout_seconds": timeout},
                     error=err_msg,
                 )
-
-            if response_type == "text":
-                lines = resp.text.splitlines()
-                payload: Any = {
-                    "total_lines": len(lines),
-                    "tail_lines": lines[-50:],
-                }
-            else:
-                try:
-                    raw_json = resp.json()
-                    extract_fields = spec.get("extract_fields")
-                    if extract_fields and isinstance(raw_json, dict):
-                        payload = {k: raw_json.get(k) for k in extract_fields if k in raw_json}
-                    else:
-                        payload = _compact_payload(raw_json)
-                except ValueError:
-                    payload = _compact_payload(resp.text)
-
-            self._record_call(endpoint_name, group, method, url, "ok", resp.status_code, lat_ms)
-            return self._envelope(
-                status="ok",
-                mode="live",
-                data={
-                    "endpoint": endpoint_name,
-                    "group": group,
-                    "url": url,
-                    "http_status": resp.status_code,
-                    "latency_ms": lat_ms,
-                    "payload": payload,
-                },
-            )
-        except httpx.TimeoutException:
-            lat_ms = round((time.perf_counter() - t0) * 1000, 2)
-            err_msg = f"Request to '{url}' timed out after {timeout}s"
-            self._record_call(endpoint_name, group, method, url, "timeout", None, lat_ms, err_msg)
-            return self._envelope(
-                status="timeout",
-                mode="live",
-                data={"endpoint": endpoint_name, "url": url, "timeout_seconds": timeout},
-                error=err_msg,
-            )
-        except httpx.ConnectError as e:
-            lat_ms = round((time.perf_counter() - t0) * 1000, 2)
-            err_msg = f"Connection failed for '{url}': {e}"
-            self._record_call(endpoint_name, group, method, url, "unreachable", None, lat_ms, err_msg)
-            return self._envelope(
-                status="unreachable",
-                mode="live",
-                data={"endpoint": endpoint_name, "url": url},
-                error=err_msg,
-            )
-        except Exception as e:
-            lat_ms = round((time.perf_counter() - t0) * 1000, 2)
-            self._record_call(endpoint_name, group, method, url, "error", None, lat_ms, str(e))
-            return self._envelope(
-                status="error",
-                mode="live",
-                data={"endpoint": endpoint_name, "url": url},
-                error=str(e),
-            )
+                if use_cache:
+                    self._cache[endpoint_name] = (time.monotonic(), self._error_cache_ttl, res)
+                return res
+            except httpx.ConnectError as e:
+                lat_ms = round((time.perf_counter() - t0) * 1000, 2)
+                err_msg = f"Connection failed for '{url}': {e}"
+                self._record_call(endpoint_name, group, method, url, "unreachable", None, lat_ms, err_msg)
+                res = self._envelope(
+                    status="unreachable",
+                    mode="live",
+                    data={"endpoint": endpoint_name, "url": url},
+                    error=err_msg,
+                )
+                if use_cache:
+                    self._cache[endpoint_name] = (time.monotonic(), self._error_cache_ttl, res)
+                return res
+            except Exception as e:
+                lat_ms = round((time.perf_counter() - t0) * 1000, 2)
+                self._record_call(endpoint_name, group, method, url, "error", None, lat_ms, str(e))
+                res = self._envelope(
+                    status="error",
+                    mode="live",
+                    data={"endpoint": endpoint_name, "url": url},
+                    error=str(e),
+                )
+                if use_cache:
+                    self._cache[endpoint_name] = (time.monotonic(), self._error_cache_ttl, res)
+                return res
 
     def fetch_group(self, group_name: str, skip_parameterized: bool = True) -> Dict[str, Any]:
         """Poll all non-parameterized GET endpoints belonging to a group (e.g. 'smf', 'amf', 'upf')."""

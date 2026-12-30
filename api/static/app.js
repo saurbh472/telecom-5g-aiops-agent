@@ -787,7 +787,7 @@ window.openNotifModal = async function (idx) {
                 <span class="ai-orb"><span></span></span>
                 <div class="ai-loader-text">
                     <strong>Collecting live multi-source evidence for ${escapeHtml(n.component)}…</strong>
-                    <small>Streaming real Docker logs, searching 3GPP RAG runbooks &amp; querying live APIs/DBs</small>
+                    <small>${window.__DEV_MODE__ ? 'Streaming real Docker logs, searching 3GPP RAG runbooks &amp; querying live APIs/DBs' : 'Correlating live 5G Core telemetry, KPIs &amp; service health'}</small>
                 </div>
             </div>
             <div class="ai-progress-track"><div class="ai-progress-bar"></div></div>
@@ -799,23 +799,50 @@ window.openNotifModal = async function (idx) {
     document.getElementById('notif-modal').style.display = 'grid';
 
     const invBtn = document.getElementById('modal-investigate-btn');
-    invBtn.onclick = () => {
-        window.closeNotifModal();
-        const comp = String(n.component || '').toLowerCase();
-        const target = comp.includes('amf')
-            ? 'niralos-amf-01'
-            : (comp.includes('smf') ? 'niralos-smf-01' : (comp.includes('nrf') ? 'niralos-nrf-01' : 'niralos-upf-01'));
-        window.sendAIChatMessage(`Investigate incident: ${n.title}`, {
-            apiQuery: `Investigate incident on ${n.component}: ${n.title}. Details: ${n.summary}`,
-            targetNode: target,
-        });
-    };
+    if (invBtn) {
+        invBtn.onclick = () => {
+            window.closeNotifModal();
+            const comp = String(n.component || '').toLowerCase();
+            const target = comp.includes('amf')
+                ? 'niralos-amf-01'
+                : (comp.includes('smf') ? 'niralos-smf-01' : (comp.includes('nrf') ? 'niralos-nrf-01' : 'niralos-upf-01'));
+            window.sendAIChatMessage(`Investigate incident: ${n.title}`, {
+                apiQuery: `Investigate incident on ${n.component}: ${n.title}. Details: ${n.summary}`,
+                targetNode: target,
+            });
+        };
+    }
 
     try {
         const res = await fetch(`/api/notifications/${encodeURIComponent(n.id)}/evidence`);
         const ev = await res.json();
         if (ev.status !== 'ok') {
             modalBody.innerHTML = `<div class="feed-empty">Could not load live evidence: ${escapeHtml(ev.error || 'Unknown error')}</div>`;
+            return;
+        }
+
+        if (!window.__DEV_MODE__) {
+            const snap = n.metrics_snapshot || {};
+            const dropTxt = snap.packet_drop_pct != null ? `${Number(snap.packet_drop_pct).toFixed(2)}%` : 'Normal';
+            const latTxt = snap.amf_latency_ms != null ? `${Number(snap.amf_latency_ms).toFixed(1)} ms` : 'Normal';
+            const riskTxt = snap.risk_score != null ? `${Math.round(Number(snap.risk_score))}/100` : '--';
+            modalBody.innerHTML = `
+                <div class="source-group" style="margin-top:0;">
+                    <h5><i class="fa-solid fa-circle-info"></i> Issue Summary</h5>
+                    <p style="line-height:1.55;font-weight:500;">${escapeHtml(n.summary)}</p>
+                </div>
+                <div class="an-kpis" style="margin:.75rem 0;">
+                    <div class="an-kpi"><span>Affected Service</span><strong>${escapeHtml(n.component || '5G Core')}</strong></div>
+                    <div class="an-kpi"><span>Occurrences</span><strong>${escapeHtml(n.occurrences || 1)}x</strong></div>
+                    <div class="an-kpi"><span>Packet Loss</span><strong>${escapeHtml(dropTxt)}</strong></div>
+                    <div class="an-kpi"><span>AMF Latency</span><strong>${escapeHtml(latTxt)}</strong></div>
+                    <div class="an-kpi"><span>Impact Score</span><strong>${escapeHtml(riskTxt)}</strong></div>
+                </div>
+                <div class="source-group">
+                    <h5><i class="fa-solid fa-shield-halved"></i> Recommended Next Step</h5>
+                    <p style="line-height:1.5;color:var(--mid);">Service telemetry is actively monitored. If this alert persists or impacts subscriber sessions, escalate to your NiralOS operations engineer for targeted remediation.</p>
+                </div>
+            `;
             return;
         }
 
@@ -888,15 +915,17 @@ window.openContainerForensics = async function (containerName, nodeId = '') {
     const pathEl = document.getElementById('incident-path');
     if (pathEl) pathEl.remove();
 
-    sevTag.textContent = 'FORENSICS · LIVE DOCKER';
-    titleEl.textContent = `Restart, Crash & Error Forensics — ${containerName}`;
+    sevTag.textContent = window.__DEV_MODE__ ? 'FORENSICS · LIVE DOCKER' : 'SERVICE HEALTH SUMMARY';
+    titleEl.textContent = window.__DEV_MODE__
+        ? `Restart, Crash & Error Forensics — ${containerName}`
+        : `Service Health Summary — ${containerName}`;
     modalBody.innerHTML = `
         <div class="loader-card">
             <div class="ai-loader-top">
                 <span class="ai-orb"><span></span></span>
                 <div class="ai-loader-text">
-                    <strong>Inspecting ${escapeHtml(containerName)} on 192.168.2.7:2375…</strong>
-                    <small>Checking Docker ExitCode, OOMKilled, restart timeline, crash signatures &amp; error logs</small>
+                    <strong>${window.__DEV_MODE__ ? `Inspecting ${escapeHtml(containerName)} on 192.168.2.7:2375…` : `Checking live health for ${escapeHtml(containerName)}…`}</strong>
+                    <small>${window.__DEV_MODE__ ? 'Checking Docker ExitCode, OOMKilled, restart timeline, crash signatures &amp; error logs' : 'Summarizing service availability, restart history &amp; network impact'}</small>
                 </div>
             </div>
             <div class="ai-progress-track"><div class="ai-progress-bar"></div></div>
@@ -915,18 +944,45 @@ window.openContainerForensics = async function (containerName, nodeId = '') {
             ? `${f.severity || 'WARNING'} · ${f.category || 'RESTART'} · ${rcCount} RESTART${rcCount === 1 ? '' : 'S'}`
             : `HEALTHY · 0 RESTARTS`;
         const invBtn = document.getElementById('modal-investigate-btn');
-        invBtn.onclick = () => {
-            window.closeNotifModal();
-            const lowC = String(containerName || '').toLowerCase();
-            const target = nodeId || (lowC.includes('amf') ? 'niralos-amf-01' : lowC.includes('smf') ? 'niralos-smf-01' : lowC.includes('nrf') ? 'niralos-nrf-01' : 'niralos-upf-01');
-            const displayMsg = rcCount > 0
-                ? `Investigate why ${containerName} restarted (${rcCount}x)`
-                : `Inspect ${containerName} health & recent logs`;
-            window.sendAIChatMessage(displayMsg, {
-                apiQuery: `Diagnose ${containerName} (${rcCount} restarts, ExitCode=${f.exit_code ?? 0}, OOM=${f.oom_killed}): ${f.probable_cause || ''}`,
-                targetNode: target,
-            });
-        };
+        if (invBtn) {
+            invBtn.onclick = () => {
+                window.closeNotifModal();
+                const lowC = String(containerName || '').toLowerCase();
+                const target = nodeId || (lowC.includes('amf') ? 'niralos-amf-01' : lowC.includes('smf') ? 'niralos-smf-01' : lowC.includes('nrf') ? 'niralos-nrf-01' : 'niralos-upf-01');
+                const displayMsg = rcCount > 0
+                    ? `Investigate why ${containerName} restarted (${rcCount}x)`
+                    : `Inspect ${containerName} health & recent logs`;
+                window.sendAIChatMessage(displayMsg, {
+                    apiQuery: `Diagnose ${containerName} (${rcCount} restarts, ExitCode=${f.exit_code ?? 0}, OOM=${f.oom_killed}): ${f.probable_cause || ''}`,
+                    targetNode: target,
+                });
+            };
+        }
+
+        if (!window.__DEV_MODE__) {
+            const isHealthy = String(f.status || '').toLowerCase() === 'running' && rcCount === 0 && !f.oom_killed;
+            modalBody.innerHTML = `
+                <div class="source-group" style="margin-top:0;">
+                    <h5><i class="fa-solid fa-circle-info"></i> ${rcCount > 0 ? 'Issue Summary' : 'Service Status'}</h5>
+                    <p style="line-height:1.55;font-weight:550;">${escapeHtml(f.probable_cause || 'Service is operating normally.')}</p>
+                </div>
+                <div class="an-kpis" style="margin:.75rem 0;">
+                    <div class="an-kpi"><span>Service State</span><strong class="${String(f.status).toLowerCase()==='running'?'good':'bad'}">${escapeHtml(String(f.status || 'unknown').toUpperCase())}</strong></div>
+                    <div class="an-kpi"><span>Restarts</span><strong class="${rcCount>0?'warn':'good'}">${escapeHtml(rcCount)}x</strong></div>
+                    <div class="an-kpi"><span>Memory Health</span><strong class="${f.oom_killed?'bad':'good'}">${f.oom_killed ? 'OOM Pressure' : 'Normal'}</strong></div>
+                    <div class="an-kpi"><span>Overall Health</span><strong class="${isHealthy?'good':'warn'}">${isHealthy ? 'Stable' : 'Needs Review'}</strong></div>
+                </div>
+                <div class="source-group">
+                    <h5><i class="fa-solid fa-shield-halved"></i> Customer Impact &amp; Next Step</h5>
+                    <p style="line-height:1.5;color:var(--mid);">
+                        ${rcCount > 0
+                            ? `${escapeHtml(containerName)} experienced ${rcCount} restart(s) (${escapeHtml(f.exit_meaning || 'service interruption')}). If subscriber connectivity is affected, please contact your NiralOS support engineer.`
+                            : `${escapeHtml(containerName)} has been running stably since ${escapeHtml((f.started_at || '—').slice(0, 19).replace('T', ' '))} UTC with no restarts.`}
+                    </p>
+                </div>
+            `;
+            return;
+        }
 
         const rEvents = Array.isArray(f.restart_events) ? f.restart_events : [];
         const perRestartHtml = rcCount > 0 && rEvents.length
@@ -1155,8 +1211,10 @@ function handleWSMessage(msg) {
         brainScanningTarget = null;
         appendFeedItem('FIX EXECUTED', `${audit.action} on ${audit.target} approved by ${audit.approved_by}`, 'action');
         updateRiskBadge('NORMAL');
-        document.getElementById('approve-bar').style.display = 'none';
-        document.getElementById('diagnosis-box').classList.remove('critical');
+        const ab = document.getElementById('approve-bar');
+        const db = document.getElementById('diagnosis-box');
+        if (ab) ab.style.display = 'none';
+        if (db) db.classList.remove('critical');
     } else if (msg.type === 'action_verified') {
         const v = msg.data || {};
         const thread = document.getElementById('chat-thread');
@@ -1197,13 +1255,16 @@ window.refreshStatus = async function (resetDemo = false) {
         ui.simulation();
         degradedNodeId = null;
         brainScanningTarget = null;
-        document.getElementById('approve-bar').style.display = 'none';
-        document.getElementById('diagnosis-box').classList.remove('critical');
+        const ab = document.getElementById('approve-bar');
+        const db = document.getElementById('diagnosis-box');
+        if (ab) ab.style.display = 'none';
+        if (db) db.classList.remove('critical');
     }
     try {
         const res = await fetch('/api/status?live_network=false');
         const data = await res.json();
         ui.runtime(data.runtime);
+        if (resetDemo) fetchLiveInfra();
         document.getElementById('runtime-mode-text').textContent = `MODE: ${(data.runtime?.mode || 'live').toUpperCase()}`;
         await fetchLiveInfra();
     } catch (e) {
@@ -1717,7 +1778,8 @@ window.clearAIChat = function () {
     chatQueue.length = 0;
     lastRenderedIncidentId = null;
     isChatBusy = false;
-    document.getElementById('llm-mode-tag').textContent = 'Standby';
+    const llmTag = document.getElementById('llm-mode-tag');
+    if (llmTag) llmTag.textContent = 'Standby';
 };
 
 function populateLLMModal(cfg) {
@@ -1828,11 +1890,13 @@ window.saveLLMConfig = async function () {
 
 document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'm') {
+        if (!window.__DEV_MODE__) return;
         e.preventDefault();
         window.openLLMSwitcher();
     } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd') {
         e.preventDefault();
-        window.openDevAPITools();
+        if (window.__DEV_MODE__) window.openDevAPITools();
+        else window.location.href = '/dev';
     }
 });
 
@@ -2223,7 +2287,8 @@ function markStepDone(stepName) {
 }
 
 function clearFeed() {
-    document.getElementById('step-feed').innerHTML = '';
+    const sf = document.getElementById('step-feed');
+    if (sf) sf.innerHTML = '';
 }
 
 function appendFeedItem(head, text, kind = '') {
@@ -2248,11 +2313,16 @@ function renderDiagnosis(diag, ticket, stepsList = [], replaceEl = null) {
     const box = document.getElementById('diagnosis-box');
     if (box) box.classList.toggle('critical', diag.severity === 'CRITICAL');
 
-    document.getElementById('llm-mode-tag').textContent = (diag.llm_mode || 'READY').toUpperCase();
-    document.getElementById('diag-conf-tag').textContent = `CONF: ${Math.round((diag.confidence || 0) * 100)}%`;
-    document.getElementById('diag-root-cause').textContent = diag.root_cause || '--';
-    document.getElementById('diag-rag-ref').textContent = diag.rag_reference || '--';
-    document.getElementById('diag-fix').textContent = diag.suggested_fix || '--';
+    const llmTag = document.getElementById('llm-mode-tag');
+    if (llmTag) llmTag.textContent = (diag.llm_mode || 'READY').toUpperCase();
+    const confTag = document.getElementById('diag-conf-tag');
+    if (confTag) confTag.textContent = `CONF: ${Math.round((diag.confidence || 0) * 100)}%`;
+    const rcEl = document.getElementById('diag-root-cause');
+    if (rcEl) rcEl.textContent = diag.root_cause || '--';
+    const ragEl = document.getElementById('diag-rag-ref');
+    if (ragEl) ragEl.textContent = diag.rag_reference || '--';
+    const fixEl = document.getElementById('diag-fix');
+    if (fixEl) fixEl.textContent = diag.suggested_fix || '--';
 
     const rec = diag.recommended_action || {};
     const hasAction = Boolean(ticket && rec.action && rec.action !== 'inspect_only' && rec.action !== 'no_action');
@@ -2562,8 +2632,9 @@ document.addEventListener('DOMContentLoaded', () => {
     connectWebSocket();
     fetchPlugins();
     window.refreshStatus(false);
+    fetchLiveInfra();
     window.refreshNotifications();
-    // Fast 2-second auto-update loop (respects Auto: ON/PAUSED toggle)
+    // Fast 2-second live UI loop (NF REST APIs are protected by 12s backend cache + per-NF lock)
     setInterval(() => {
         if (autoUpdateEnabled) {
             fetchLiveInfra();

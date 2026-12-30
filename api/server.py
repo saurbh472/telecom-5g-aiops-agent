@@ -15,6 +15,7 @@ import asyncio
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 import mimetypes
+import os
 import re
 import sys
 import threading
@@ -26,7 +27,7 @@ from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional
 
 import httpx
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -672,7 +673,7 @@ app.add_middleware(
 @app.middleware("http")
 async def disable_static_cache(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path == "/" or request.url.path.startswith("/static/"):
+    if request.url.path in ("/", "/dev") or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
     return response
@@ -694,6 +695,23 @@ def root():
     if index_file.exists():
         return FileResponse(str(index_file))
     return api_info()
+
+
+@app.get("/dev")
+def dev_console():
+    dev_file = STATIC_DIR / "dev.html"
+    if dev_file.exists():
+        return FileResponse(str(dev_file))
+    return api_info()
+
+
+@app.post("/api/dev/auth")
+def verify_dev_passcode(payload: dict):
+    expected = os.getenv("DEV_PASSCODE", "niral-dev")
+    provided = str((payload or {}).get("passcode", "")).strip()
+    if provided and provided == expected:
+        return {"authenticated": True}
+    raise HTTPException(status_code=401, detail="Invalid developer passcode")
 
 
 @app.get("/api/info")
@@ -795,18 +813,8 @@ def get_live_infrastructure():
         return st
 
     def _quick_upf_probe():
-        if not platform.api_plugin.is_endpoint_enabled("upf_if_combine_stat"):
-            return {"status": "disabled"}
-        url = (platform.api_plugin.endpoints.get("upf_if_combine_stat") or {}).get("url", "")
-        if not url:
-            return {"status": "unreachable"}
-        try:
-            r = httpx.get(url, timeout=0.45)
-            return {"status": "ok" if r.status_code == 200 else "http_error"}
-        except httpx.TimeoutException:
-            return {"status": "timeout"}
-        except Exception:
-            return {"status": "unreachable"}
+        resp = platform.api_plugin.fetch_api_stats("upf_if_combine_stat")
+        return {"status": resp.get("status", "unreachable")}
 
     with ThreadPoolExecutor(max_workers=10) as pool:
         f_db_health = pool.submit(lambda: platform.db_plugin.health_check().get("databases", {}))
@@ -1414,6 +1422,11 @@ def get_live_infrastructure():
             "duration_s": int(sr.get("duration") or 0),
         })
 
+    top_sessions.sort(
+        key=lambda x: (x["ul_bytes"] + x["dl_bytes"], x["ul_packets"] + x["dl_packets"]),
+        reverse=True,
+    )
+
     live_throughput = {
         "ul_kbps": live_ul_kbps,
         "dl_kbps": live_dl_kbps,
@@ -1428,7 +1441,7 @@ def get_live_infrastructure():
         "active_traffic_ues": sess_active_ues,
         "total_ul_bytes": sess_ul_bytes_sum,
         "total_dl_bytes": sess_dl_bytes_sum,
-        "top_sessions": top_sessions[:30],
+        "top_sessions": top_sessions[:200],
     }
     traffic_flow_rate = 0.45 if (active_ues_int == 0 and live_total_kbps <= 0) else (2.8 if live_total_kbps >= 1000 else (2.0 if live_total_kbps >= 100 else (1.45 if live_total_kbps > 0 else 1.1)))
 
@@ -1611,6 +1624,9 @@ def get_live_infrastructure():
         },
     ]
 
+    resolved_gnb_count = int(gnb_count) if str(gnb_count).isdigit() else 0
+    resolved_active_ues = int(active_ues) if str(active_ues).isdigit() else 0
+
     return {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "databases": databases_view,
@@ -1641,9 +1657,9 @@ def get_live_infrastructure():
             "nf_count": len(nf_rows),
             "subscriber_count": sub_count,
             "slice_count": len(slice_rows),
-            "gnb_count": int(gnb_count) if str(gnb_count).isdigit() else 0,
-            "registered_ues": int(reg_ues) if str(reg_ues).isdigit() else 0,
-            "active_ues": int(active_ues) if str(active_ues).isdigit() else 0,
+            "gnb_count": resolved_gnb_count,
+            "registered_ues": int(reg_ues) if str(reg_ues).isdigit() else resolved_active_ues,
+            "active_ues": resolved_active_ues,
             "idle_ues": int(idle_ues) if str(idle_ues).isdigit() else 0,
             "active_gnb_sessions": int(gnb_ue_sessions) if str(gnb_ue_sessions).isdigit() else 0,
             "n3iwf_count": int(n3iwf_count) if str(n3iwf_count).isdigit() else 0,

@@ -415,6 +415,8 @@ body.showing{overflow:hidden;height:100dvh}
 .an-table th{font-size:.73rem;text-transform:uppercase;letter-spacing:.03em;color:var(--soft);font-weight:650}
 .an-table td b{color:var(--ink)}
 .an-table-wrap{overflow-x:auto}
+.an-table-scroll{max-height:260px;overflow-y:auto;overflow-x:auto}
+.an-table-scroll thead th{position:sticky;top:0;background:var(--panel);z-index:1}
 .an-hermes-banner{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;background:color-mix(in srgb,var(--violet) 9%,var(--panel));border:1px solid color-mix(in srgb,var(--violet) 30%,var(--edge));border-radius:11px;padding:.7rem .9rem;margin-bottom:.75rem;font-size:.84rem}
 .an-hermes-banner b{color:var(--ink)}
 .an-svg-wrap{background:var(--panel);border:1px solid var(--edge);border-radius:9px;padding:.55rem .7rem}

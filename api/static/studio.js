@@ -31,15 +31,17 @@ export function setupUI({topology,nodes,links,state}){
     const overview=()=>window.switchLeftTab('live',tabs[0])
     const closePop=()=>{
         for(const [button,menu] of [['simulate','simulation-menu'],['find','node-menu']]){
-            $(menu).hidden=true;$(button).setAttribute('aria-expanded','false')
+            if($(menu))$(menu).hidden=true
+            if($(button))$(button).setAttribute('aria-expanded','false')
         }
     }
     const toggle=(button,menu)=>{
+        if(!$(menu)||!$(button))return
         const closed=$(menu).hidden
         closePop()
         $(menu).hidden=!closed;$(button).setAttribute('aria-expanded',String(closed))
     }
-    $('simulate').onclick=()=>toggle('simulate','simulation-menu')
+    if($('simulate'))$('simulate').onclick=()=>toggle('simulate','simulation-menu')
     document.addEventListener('click',e=>{
         if(!e.target.closest('.menu-wrap')||e.target.closest('#simulation-menu button'))closePop()
     })
@@ -90,6 +92,15 @@ export function setupUI({topology,nodes,links,state}){
         if(!anData){root.innerHTML=renderAnalyticsSkeleton();return}
 
         const tot=anData.amf_total_count||{}, gnbT=(tot.gnb||[{}])[0]||{}, n3T=(tot.n3iwf||[{}])[0]||{}, comT=(tot.common||[{}])[0]||{}
+        const sum=snapshot?.summary||{}
+        const hasTotGnb = gnbT.gnbCount !== undefined && gnbT.gnbCount !== null
+        const dispGnb=hasTotGnb?gnbT.gnbCount:(sum.gnb_count??0)
+        const dispActUe=hasTotGnb?(gnbT.Activegnbuecount??0):(sum.active_ues??0)
+        const dispIdleUe=hasTotGnb?(gnbT.gnbidleUeCount??0):(sum.idle_ues??0)
+        const dispRegUe=hasTotGnb?(gnbT.gnbregUeCount??0):(sum.registered_ues??0)
+        const dispGnbSess=hasTotGnb?(gnbT.activeGnbTotalUeSession??0):(sum.active_gnb_sessions??0)
+        const dispComUe=(comT.activeAmfUeCount !== undefined && comT.activeAmfUeCount !== null)?comT.activeAmfUeCount:(sum.active_amf_ue_count??0)
+        const dispTotSess=(comT.activeTotalUeSession !== undefined && comT.activeTotalUeSession !== null)?comT.activeTotalUeSession:(sum.active_total_ue_session??0)
         const gnbS=((anData.amf_gnb_stats||{}).gnbInfo||[{}])[0]||{}
         const ueS=((anData.amf_ue_stats||{}).ueInfo||[{}])[0]||{}, pduS=((anData.amf_ue_stats||{}).pduEstInfo||[{}])[0]||{}, relS=((anData.amf_ue_stats||{}).pduReleaseInfo||[{}])[0]||{}
         const pfcpS=anData.smf_pfcp_stats||{}, tpArr=(anData.smf_throughput||{}).throughput||[], tpLatest=tpArr.at(-1)||{}
@@ -116,12 +127,12 @@ export function setupUI({topology,nodes,links,state}){
             html+=`<section class="an-card">
                 <div class="an-card-head"><h4><i class="fa-solid fa-tower-broadcast"></i> AMF Total Access &amp; Sessions</h4><span class="an-src">get_gnb_ue_total_count_json</span></div>
                 <div class="an-kpis">
-                    <div class="an-kpi"><span>Connected gNBs</span><strong>${esc(gnbT.gnbCount??0)}</strong></div>
-                    <div class="an-kpi"><span>Active / Idle UEs</span><strong class="good">${esc(gnbT.Activegnbuecount??0)} / ${esc(gnbT.gnbidleUeCount??0)}</strong></div>
-                    <div class="an-kpi"><span>Registered gNB UEs</span><strong>${esc(gnbT.gnbregUeCount??0)}</strong></div>
-                    <div class="an-kpi"><span>gNB PDU Sessions</span><strong>${esc(gnbT.activeGnbTotalUeSession??0)}</strong></div>
-                    <div class="an-kpi"><span>Common AMF UEs</span><strong class="violet">${esc(comT.activeAmfUeCount??0)}</strong></div>
-                    <div class="an-kpi"><span>Total UE Sessions</span><strong class="violet">${esc(comT.activeTotalUeSession??0)}</strong></div>
+                    <div class="an-kpi"><span>Connected gNBs</span><strong>${esc(dispGnb)}</strong></div>
+                    <div class="an-kpi"><span>Active / Idle UEs</span><strong class="good">${esc(dispActUe)} / ${esc(dispIdleUe)}</strong></div>
+                    <div class="an-kpi"><span>Registered gNB UEs</span><strong>${esc(dispRegUe)}</strong></div>
+                    <div class="an-kpi"><span>gNB PDU Sessions</span><strong>${esc(dispGnbSess)}</strong></div>
+                    <div class="an-kpi"><span>Common AMF UEs</span><strong class="violet">${esc(dispComUe)}</strong></div>
+                    <div class="an-kpi"><span>Total UE Sessions</span><strong class="violet">${esc(dispTotSess)}</strong></div>
                     <div class="an-kpi"><span>N3IWF Gateways</span><strong>${esc(n3T.n3iwfCount??0)}</strong></div>
                     <div class="an-kpi"><span>N3IWF Active/Idle</span><strong>${esc(n3T.Activen3iwueCount??0)} / ${esc(n3T.n3iwfidleUeCount??0)}</strong></div>
                 </div>
@@ -173,7 +184,7 @@ export function setupUI({topology,nodes,links,state}){
                     <div class="an-kpi"><span>Packet Rate</span><strong class="violet">${esc(Math.round(lt.pps||0))} pps</strong></div>
                     <div class="an-kpi"><span>Flowing UEs</span><strong class="good">${esc(lt.active_traffic_ues??0)}</strong></div>
                 </div>
-                ${topSess.length?`<div class="an-table-wrap"><table class="an-table"><thead><tr><th>IMSI</th><th>UE IP</th><th>gNB</th><th>UL / DL Pkts</th><th>UL / DL Volume</th></tr></thead><tbody>${topSess.slice(0,20).map(u=>`<tr><td><b>${esc(u.imsi)}</b></td><td>${esc(u.ip||'—')}</td><td>gNB ${esc(u.gnb_id)}</td><td>${esc(u.ul_packets)} / ${esc(u.dl_packets)}</td><td>${esc(bytesFmt(u.ul_bytes))} / ${esc(bytesFmt(u.dl_bytes))}</td></tr>`).join('')}</tbody></table></div>`:'<small>No active UE data-plane traffic rows in sess_stats yet. Start UE ping/iperf traffic to stream live per-UE counters.</small>'}
+                ${topSess.length?`<div style="display:flex;justify-content:space-between;align-items:center;margin:.35rem 0 .25rem;"><small style="color:var(--soft);font-weight:600;">${topSess.length} recent session(s) in TimescaleDB · sorted by highest traffic</small></div><div class="an-table-wrap an-table-scroll"><table class="an-table"><thead><tr><th>IMSI</th><th>UE IP</th><th>gNB</th><th>UL / DL Pkts</th><th>UL / DL Volume</th></tr></thead><tbody>${topSess.map(u=>`<tr><td><b>${esc(u.imsi)}</b></td><td>${esc(u.ip||'—')}</td><td>gNB ${esc(u.gnb_id)}</td><td>${esc(u.ul_packets)} / ${esc(u.dl_packets)}</td><td>${esc(bytesFmt(u.ul_bytes))} / ${esc(bytesFmt(u.dl_bytes))}</td></tr>`).join('')}</tbody></table></div>`:'<small>No active UE data-plane traffic rows in sess_stats yet. Start UE ping/iperf traffic to stream live per-UE counters.</small>'}
             </section>`
 
             // Card 4: TimescaleDB N3/N4/N6 Interface Breakdown
@@ -281,8 +292,8 @@ export function setupUI({topology,nodes,links,state}){
     $('activity').onclick=()=>{
         overview();sheet.hidden=false;$('sheet-name').textContent='Live activity'
     }
-    $('close-ai').onclick=()=>space.classList.add('collapsed')
-    $('open-ai').onclick=()=>space.classList.remove('collapsed')
+    if($('close-ai'))$('close-ai').onclick=()=>space.classList.add('collapsed')
+    if($('open-ai'))$('open-ai').onclick=()=>space.classList.remove('collapsed')
     $('expand-map').onclick=()=>{
         const large=space.classList.toggle('immersive')
         $('expand-map').title=large?'Restore workspace':'Expand topology'
@@ -295,6 +306,7 @@ export function setupUI({topology,nodes,links,state}){
     $('tab-infra').prepend(runtimeInfo)
     const impact=$('sim-strip')
     function simulation(alert){
+        if(!impact)return
         impact.hidden=!state().demoFaultActive
         simValue=numeric(alert?.snapshot?.packet_drop_pct)
         if(impact.hidden){
@@ -338,8 +350,10 @@ export function setupUI({topology,nodes,links,state}){
         const nav=elem('div','','connections')
         nav.id='inspector-links'
         inspector.append(elem('h4','Live verified connections'),nav)
-        const ask=btn('Ask NIRAL AI',()=>promptAI('Investigate '+nodes[id]?.meta.label+' and its connected components.', id))
-        inspector.append(ask)
+        if(window.__DEV_MODE__){
+            const ask=btn('Ask NIRAL AI',()=>promptAI('Investigate '+nodes[id]?.meta.label+' and its connected components.', id))
+            inspector.append(ask)
+        }
         showNode()
     }
     function showNode(){
@@ -377,9 +391,9 @@ export function setupUI({topology,nodes,links,state}){
         const appendUeTable = (sessions) => {
             if (!sessions || !sessions.length) return
             const wrap = document.createElement('div')
-            wrap.className = 'an-table-wrap'
+            wrap.className = 'an-table-wrap an-table-scroll'
             wrap.style.marginTop = '.45rem'
-            wrap.innerHTML = `<table class="an-table"><thead><tr><th>IMSI</th><th>UE IP</th><th>UL/DL Pkts</th><th>Vol</th></tr></thead><tbody>${sessions.slice(0, 10).map(u => `<tr><td><b>${esc(String(u.imsi).slice(-6))}</b></td><td>${esc(u.ip || '—')}</td><td>${esc(u.ul_packets)}/${esc(u.dl_packets)}</td><td>${esc(bytesFmt((u.ul_bytes || 0) + (u.dl_bytes || 0)))}</td></tr>`).join('')}</tbody></table>`
+            wrap.innerHTML = `<table class="an-table"><thead><tr><th>IMSI</th><th>UE IP</th><th>UL/DL Pkts</th><th>Vol</th></tr></thead><tbody>${sessions.map(u => `<tr><td><b>${esc(String(u.imsi).slice(-6))}</b></td><td>${esc(u.ip || '—')}</td><td>${esc(u.ul_packets)}/${esc(u.dl_packets)}</td><td>${esc(bytesFmt((u.ul_bytes || 0) + (u.dl_bytes || 0)))}</td></tr>`).join('')}</tbody></table>`
             list.append(wrap)
         }
         if(selected.startsWith('ue-')||selected.startsWith('gnb-')){
@@ -600,51 +614,57 @@ export function setupUI({topology,nodes,links,state}){
         if(!clean)return
         if(window.sendAIChatMessage){window.sendAIChatMessage(clean, { targetNode });return}
         if(window.askQuickQuestion){window.askQuickQuestion(clean, targetNode);return}
-        $('operator-query-input').value=clean
-        $('operator-query-input').focus()
+        if($('operator-query-input')){$('operator-query-input').value=clean;$('operator-query-input').focus()}
     }
     all('.questions button').forEach(b=>b.onclick=()=>promptAI(b.textContent.trim()))
     function start(){
         waiting=true
-        ai.classList.add('processing')
-        $('llm-mode-tag').textContent='In progress'
-        $('log-details').open=true
+        if(ai)ai.classList.add('processing')
+        if($('llm-mode-tag'))$('llm-mode-tag').textContent='In progress'
+        if($('log-details'))$('log-details').open=true
     }
     function event(head,text,kind){
-        if(head==='ERROR'){ai.classList.remove('processing');waiting=false;$('llm-mode-tag').textContent='Error';$('log-details').open=true}
+        if(head==='ERROR'){
+            if(ai)ai.classList.remove('processing')
+            waiting=false
+            if($('llm-mode-tag'))$('llm-mode-tag').textContent='Error'
+            if($('log-details'))$('log-details').open=true
+        }
         if(head==='FIX EXECUTED'||head==='REMEDIATION COMPLETE'){
             refreshing=true
-            $('risk-level-text').textContent='Verifying'
-            $('risk-pill').className='pill pill-risk'
-            $('log-details').open=true
+            if($('risk-level-text'))$('risk-level-text').textContent='Verifying'
+            if($('risk-pill'))$('risk-pill').className='pill pill-risk'
+            if($('log-details'))$('log-details').open=true
         }
     }
     function diagnosis(diag,ticket){
         waiting=false
-        ai.classList.remove('processing')
+        if(ai)ai.classList.remove('processing')
         const fallback=/fallback|deterministic/i.test(diag.llm_mode||'')
         const engine=fallback?'Rule-based':diag.llm_mode?.replaceAll('_',' ')||'Result'
-        $('llm-mode-tag').textContent=engine
-        $('llm-mode-tag').title=diag.llm_mode||'Source unavailable'
-        ai.classList.add('has-diagnosis')
-        $('log-details').open=false
+        if($('llm-mode-tag')){$('llm-mode-tag').textContent=engine;$('llm-mode-tag').title=diag.llm_mode||'Source unavailable'}
+        if(ai)ai.classList.add('has-diagnosis')
+        if($('log-details'))$('log-details').open=false
         const score=numeric(diag.confidence)
-        $('diag-conf-tag').textContent=score==null?'Unscored':Math.round(score*100)+'% confidence'
+        if($('diag-conf-tag'))$('diag-conf-tag').textContent=score==null?'Unscored':Math.round(score*100)+'% confidence'
         const target=ticket?.target||diag.recommended_action?.target
         const source=state().demoFaultActive?'Scenario result · '+engine:engine
         $('context-line')?.remove()
-        const context=elem('small',[source,target,time(Date.now())].filter(Boolean).join(' · '))
-        context.id='context-line'
-        $('diagnosis-box').querySelector('.section-title').after(context)
+        const diagBox=$('diagnosis-box')
+        if(diagBox){
+            const context=elem('small',[source,target,time(Date.now())].filter(Boolean).join(' · '))
+            context.id='context-line'
+            diagBox.querySelector('.section-title')?.after(context)
+        }
         const summary=[source,target,diag.root_cause,diag.rag_reference,diag.suggested_fix].filter(Boolean).join('\n')
         if(results.at(-1)?.summary!==summary){
             results.push({time:time(Date.now()),summary})
             if(results.length>30)results.shift()
         }
         // Never retain another diagnosis's action under a new result.
-        if(!ticket||!diag.recommended_action?.action||diag.recommended_action.action==='inspect_only')$('approve-bar').style.display='none'
+        if((!ticket||!diag.recommended_action?.action||diag.recommended_action.action==='inspect_only')&&$('approve-bar'))$('approve-bar').style.display='none'
     }
-    $('ai-history').onclick=()=>{
+    if($('ai-history'))$('ai-history').onclick=()=>{
         const list=$('history-entries')
         list.replaceChildren()
         if(!results.length)list.append(elem('p','No results in this session.'))
@@ -658,7 +678,7 @@ export function setupUI({topology,nodes,links,state}){
         $('history').showModal()
     }
     let reviewing=null
-    $('btn-approve-fix').addEventListener('click',e=>{
+    if($('btn-approve-fix'))$('btn-approve-fix').addEventListener('click',e=>{
         // Let the original inline handler run only after an explicit review of this ticket.
         if(confirming)return
         e.stopImmediatePropagation()
@@ -673,15 +693,15 @@ export function setupUI({topology,nodes,links,state}){
     $('cancel-approval').onclick=()=>$('review').close()
     $('confirm-approval').onclick=()=>{
         $('review').close()
-        if(reviewing!==state().pendingActionTicket||$('approve-bar').style.display==='none'||topology.show)return
-        try{confirming=true;$('btn-approve-fix').click()}finally{confirming=false}
+        if(reviewing!==state().pendingActionTicket||!$('approve-bar')||$('approve-bar').style.display==='none'||topology.show)return
+        try{confirming=true;if($('btn-approve-fix'))$('btn-approve-fix').click()}finally{confirming=false}
     }
     document.addEventListener('keydown',e=>{
         if(e.target.matches('.notif-card,.db-item,.node-item')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
         if(e.key!=='Escape'||document.querySelector('dialog[open]'))return
         if(topology.show)exitShow()
         else if($('notif-modal').style.display==='grid')window.closeNotifModal()
-        else if(!field.closest('.popover').hidden||!$('simulation-menu').hidden)closePop()
+        else if(!field.closest('.popover').hidden||($('simulation-menu')&&!$('simulation-menu').hidden))closePop()
         else if(!inspector.hidden)window.resetCameraView()
         else if(!sheet.hidden)overview()
         else if(space.classList.contains('immersive'))$('expand-map').click()
@@ -772,7 +792,7 @@ export function setupUI({topology,nodes,links,state}){
         if(topology.show){topology.size();topology.reset(true)}
     })
     $('present').onclick=()=>enterShow(false)
-    $('guide').onclick=()=>enterShow(true)
+    if($('guide'))$('guide').onclick=()=>enterShow(true)
     $('exit-show').onclick=exitShow
     $('next-step').onclick=()=>{if(step===7)exitShow();else{step++;paintStory()}}
     $('back-step').onclick=()=>{if(step>0){step--;paintStory()}}
